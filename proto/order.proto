@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package latinex.datafeed;
+
+enum TIF {
+    TIF_UNSPECIFIED = 0;
+    TIF_GTC = 1;
+    TIF_DAY = 2;
+    TIF_FOK = 3;
+}
+
+enum OrderType {
+    ORDER_TYPE_UNSPECIFIED = 0;
+    ORDER_TYPE_MKT = 1;
+    ORDER_TYPE_LMT = 2;
+    ORDER_TYPE_STP = 3;
+    ORDER_TYPE_STP_LMT = 4;
+}
+
+message Order {
+    TIF tif = 1;
+    OrderType type = 3;
+    uint32 cl_ord_id = 2;
+    string symbol = 4;
+    uint32 quantity = 5;
+    optional uint32 remaining_qty = 6;
+    optional uint32 lmt_price = 7;
+    optional uint32 stp_price = 8;
+    optional uint32 exchange_id = 9;
+}
+

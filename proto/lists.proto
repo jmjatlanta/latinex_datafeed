@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package latinex.datafeed;
+
+enum ListType {
+    LIST_TYPE_UNSPECIFIED = 0;
+    LIST_TYPE_WATCH = 1;
+    LIST_TYPE_PORTFOLIO = 2;
+}
+
+message ListEntry {
+    ListType type = 1;
+    string symbol = 2;
+    optional uint32 quantity = 3;
+}
+

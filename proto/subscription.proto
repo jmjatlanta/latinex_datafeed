@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package latinex.datafeed;
+
+/****
+ * Various subscription requests and responses
+ */
+
+enum SubscriptionType {
+    SUBSCRIPTION_TYPE_UNSPECIFIED = 0;
+    SUBSCRIPTION_TYPE_BBO = 1; /* Best Bid/Offer */
+    SUBSCRIPTION_TYPE_TICK = 2; /* Each tick */
+    SUBSCRIPTION_TYPE_LEVEL2 = 3; /* Level II */
+    SUBSCRIPTION_TYPE_BAR = 4; /* Historical bar data */
+}
+
+message SubscriptionRequest {
+    SubscriptionType type = 1;
+    uint32 id = 2; /* Unique to session */
+    string symbol = 3;
+    string start_date = 4;
+    optional string end_date = 5; /* if included, sends response but without subscription */
+    optional string bar_length = 6; /* [Digit]_[Span] i.e. 5_MIN 
+                                        valid spans: SEC, MIN, HOUR, DAY, WEEK, MON */
+}
+
+message SubscriptionResponse {
+    SubscriptionType type = 1;
+    uint32 id = 2; /* selected by user */
+    string key = 3;
+    bool result = 4; /* TRUE = success */
+    optional uint32 error_code = 5; /* Most TBD */
+    optional string reason = 6; /* Textual description of problem encountered */
+}
+
+message Tick {
+    string symbol = 1;
+    uint32 price = 2;
+    uint32 quantity = 3;
+}
+
+message Bbo {
+    string symbol = 1;
+    uint32 offer = 2;
+    uint32 bid = 3;
+}
+
+message L2 {
+    string symbol = 1;
+    string mpid = 2;
+    bool bid = 3;
+    uint32 price = 4;
+    int32 qty_delta = 5;
+}
+
+message Bar {
+    string symbol = 1;
+    string start_date = 2;
+    uint32 open = 3;
+    uint32 high = 4;
+    uint32 low = 5;
+    uint32 close = 6;
+    uint32 volume = 7;
+}
+
