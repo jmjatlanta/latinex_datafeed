@@ -3,11 +3,20 @@ set(CMAKE_CXX_STANDARD 17)
 
 project(datafeed_server)
 
+add_subdirectory(test)
+
 find_package( Boost 1.62 REQUIRED)
 
 add_executable(datafeed_server server.cpp)
+
 target_include_directories(datafeed_server PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../websocketpp
     ${Boost_INCLUDE_DIR}
+    libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
+    nasdaq_itch_ouch/include
+)
+
+target_link_libraries(datafeed_server
+    libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
 )
 
