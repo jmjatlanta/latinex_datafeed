@@ -20,9 +20,11 @@ void client_connection::on_message(server* s, server::message_ptr msg)
 
 void client_connection::attemptLogin(server::message_ptr msg) 
 {
+    // take of the first byte
+    std::string msg_str = msg->get_payload().substr(1);
     // parse the request
     latinex::datafeed::LoginRequest login_msg;
-    //login_msg = parse_login_msg(msg);
+    login_msg.ParseFromString(msg_str);
     // check the database
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     std::string where = "WHERE username = '" + login_msg.username() + "' and password = '" + login_msg.password() + "'";
