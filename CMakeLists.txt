@@ -3,11 +3,19 @@ set(CMAKE_CXX_STANDARD 17)
 
 project(datafeed_server)
 
+#add_subdirectory(db)
 add_subdirectory(test)
 
 find_package( Boost 1.62 REQUIRED)
+find_package( Protobuf 1.0 REQUIRED)
 
-add_executable(datafeed_server server.cpp)
+add_executable(datafeed_server 
+    server.cpp 
+    client_connection.cpp
+    db/db_connection.cpp
+    db/inversionista_identidad.cpp
+    proto/login.pb.cc
+)
 
 target_include_directories(datafeed_server PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../websocketpp
@@ -18,5 +26,8 @@ target_include_directories(datafeed_server PRIVATE
 
 target_link_libraries(datafeed_server
     libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
+    mysqlclient
+    mysqlcppconn
+    protobuf::libprotobuf
 )
 

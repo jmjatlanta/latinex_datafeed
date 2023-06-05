@@ -6,6 +6,7 @@
 #include "local_book.h"
 #include "itch.h"
 #include "zmq_itch_feed_client.h"
+#include "client_connection.h"
 
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
@@ -22,50 +23,8 @@ using websocketpp::lib::placeholders::_1;
 using websocketpp::lib::placeholders::_2;
 using websocketpp::lib::bind;
 
-/***
- * provide metadata and functionality around a connection handle
- */
-class client_connection {
-    public:
-
-    client_connection(websocketpp::connection_hdl hdl) :
-            m_hdl(hdl), m_status("Connecting") {}
-
-    void on_open(server* s, websocketpp::connection_hdl hdl) {
-        m_status = "Open";
-    }
-
-    void on_fail(server* s, websocketpp::connection_hdl hdl) {
-        m_status = "Failed";
-        server::connection_ptr con = s->get_con_from_hdl(hdl);
-        m_error_reason = con->get_ec().message();
-    }
-
-    void on_close(server* s, websocketpp::connection_hdl hdl) {
-        m_status = "Closed";
-        server::connection_ptr con = s->get_con_from_hdl(hdl);
-        std::stringstream ss;
-        auto cc = con->get_remote_close_code();
-        ss << "close code: " << cc << " ("
-            << websocketpp::close::status::get_string(cc)
-            << "), close reason: " << con->get_remote_close_reason();
-        m_error_reason = ss.str();
-    }
-
-    void on_message(server* s, server::message_ptr msg) {
-        // handle incoming message
-    }
-
-    websocketpp::connection_hdl get_hdl() const { return m_hdl; }
-    std::string get_status() { return m_status; }
-
-    private:
-    websocketpp::connection_hdl m_hdl;
-    std::string m_status;
-    std::string m_error_reason;
-};
-
 typedef LocalBook<uint32_t, uint32_t> LatinexBook;
+
 /***
  * A class that can keep up with orders coming in from ITCH
  */
@@ -214,6 +173,11 @@ class datafeed_server : public ZmqItchFeedClient  {
         m_connections.erase(hdl);
     }
 
+    /****
+     * A connection handle sent a message
+     * @param hdl the origin
+     * @msg the message
+     */
     void on_message(websocketpp::connection_hdl hdl, server::message_ptr msg) {
         std::scoped_lock lock(connections_mutex);
         (*m_connections.find(hdl)).second.on_message(&m_endpoint, msg);
