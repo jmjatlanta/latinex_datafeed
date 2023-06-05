@@ -63,6 +63,6 @@ class client_connection {
     bool logged_in = false;
 
     private:
-    void attemptLogin(server::message_ptr msg);
+    void attemptLogin(server* s, server::message_ptr msg);
 };
 
