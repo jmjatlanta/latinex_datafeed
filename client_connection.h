@@ -11,11 +11,6 @@
 
 typedef websocketpp::server<websocketpp::config::asio> server;
 
-enum WSMessageType
-{
-    LOGIN = 0x01,
-};
-
 /***
  * provide metadata and functionality around a connection handle
  */
@@ -61,8 +56,12 @@ class client_connection {
     std::string m_status;
     std::string m_error_reason;
     bool logged_in = false;
+    uint64_t user_id = 0;
 
     private:
-    void attemptLogin(server* s, server::message_ptr msg);
+    void onLoginRequest(server* s, server::message_ptr msg);
+    void onListRequest(server* s, server::message_ptr msg);
+    void onOrderRequest(server* s, server::message_ptr msg);
+    void onSubscriptionRequest(server* s, server::message_ptr msg);
 };
 

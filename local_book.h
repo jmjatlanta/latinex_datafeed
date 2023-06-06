@@ -35,7 +35,7 @@ class LocalBook
     }
     bool remove_listener(BBOListener<Price>* in) 
     { 
-        std::scoped_lock(listeners_mutex);
+        std::scoped_lock lock(listeners_mutex);
         for(auto it = listeners.begin(); it != listeners.end(); ++it)
         {
             if ( (*it) == in )
