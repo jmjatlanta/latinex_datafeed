@@ -8,9 +8,18 @@ enum ListType {
     LIST_TYPE_PORTFOLIO = 2;
 }
 
-message ListEntry {
+message ListRequest {
     ListType type = 1;
-    string symbol = 2;
-    optional uint32 quantity = 3;
 }
+
+message ListEntry {
+    string key = 2;
+    optional uint32 value = 3;
+}
+
+message ListResponse {
+    ListType type = 1;
+    repeated ListEntry entries = 2;
+}
+
 
