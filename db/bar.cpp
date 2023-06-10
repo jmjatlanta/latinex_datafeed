@@ -11,7 +11,7 @@ Bar::Bar()
 Bar::Bar(const sql::ResultSet& rs) : Bar()
 {
     id = rs.getInt("id");
-    start = rs.get("start");
+    start = rs.getString("start");
     open = rs.getDouble("open");
     high = rs.getDouble("high");
     low = rs.getDouble("low");
@@ -33,7 +33,7 @@ bool Bar::save(std::shared_ptr<DbConnection> conn)
             prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(insert_statement));
         else
             prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
-        prepStmt->set(1, start);
+        prepStmt->setString(1, start);
         prepStmt->setDouble(2, open);
         prepStmt->setDouble(3, high);
         prepStmt->setDouble(4, low);

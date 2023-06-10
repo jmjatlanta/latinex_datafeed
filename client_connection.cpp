@@ -1,7 +1,25 @@
 #include "client_connection.h"
 #include "db/inversionista_identidad.h"
+#include "db/inversionista_watchlist.h"
+#include "db/valor.h"
+#include "db/emisor.h"
+#include "db/bar.h"
 #include "proto/login.pb.h"
+#include "proto/lists.pb.h"
+#include "proto/subscription.pb.h"
+#include "proto/stock.pb.h"
 #include "message_type.h"
+
+template<typename E>
+constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
+    return static_cast<typename std::underlying_type<E>::type>(e);
+}
+
+std::string clazz = "client_connection";
+
+void debug(const std::string& clazz, const std::string& msg) {
+    std::cerr << clazz << " " << msg << std::endl;
+}
 
 /***
  * The client setnt us something
@@ -26,12 +44,25 @@ void client_connection::on_message(server* s, server::message_ptr msg)
         case MessageType::SUBSCRIPTION:
             onSubscriptionRequest(s, msg);
             break;
+        case MessageType::STOCK:
+            onStockRequest(s, msg);
+            break;
     }
 }
 
 std::string removeFirstByte(const std::string& in)
 {
     return &in.c_str()[1];
+}
+
+template<typename MSG>
+std::string serialize(const MSG& in, uint8_t type)
+{
+    std::string to_be_sent;
+    in.SerializeToString(&to_be_sent);
+    std::vector<char> vec(to_be_sent.begin(), to_be_sent.end());
+    vec.insert(vec.begin(), type);
+    return std::string(vec.begin(), vec.end());
 }
 
 void client_connection::onLoginRequest(server* s, server::message_ptr msg) 
@@ -49,46 +80,169 @@ void client_connection::onLoginRequest(server* s, server::message_ptr msg)
     if (identidades.size() == 1)
     {
         logged_in = true;
+        auto rec = identidades[0];
+        user_id = rec->get_id();
         loginResponse.set_response("success");
     }
     else
     {
         loginResponse.set_response("Invalid Username/Password");
     }
-    std::string to_be_sent;
-    loginResponse.SerializeToString(&to_be_sent);
-    std::vector<char> vec(to_be_sent.begin(), to_be_sent.end());
-    vec.insert(vec.begin(), 0x01);
-    to_be_sent = std::string(vec.begin(), vec.end());
-    s->send(get_hdl(), to_be_sent, msg->get_opcode());
+    s->send(get_hdl(), serialize(loginResponse, to_underlying(MessageType::LOGIN)), msg->get_opcode());
     return;
 }
 
 void client_connection::onListRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
+    {
+        debug(clazz, "onListRequest: not logged in");
         return;
+    }
     // get the appropriate list (Portfolio or Watchlist)
     latinex::datafeed::ListRequest list_req;
     list_req.ParseFromString(removeFirstByte(msg->get_payload()));
     int32_t list_type = 0;
     // get database records
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    std::string where = "WHERE inversionista_id = " + std::to_string(user_id) 
-            + " AND list_type = " + std::to_string(list_type); 
-    std::vector<std::shared_ptr<Inversionista_list> > list_items = Inversionista_list::select_multiple(where, conn);
-
+    std::string where = "WHERE inversionista_id = " + std::to_string(user_id); 
+    std::vector<std::shared_ptr<Inversionista_watchlist> > list_items = Inversionista_watchlist::select_multiple(where, conn);
+    latinex::datafeed::ListResponse resp;
+    for(auto rec : list_items)
+    {
+        // get the stock
+        std::shared_ptr<Valor> val = Valor::select_one(rec->get_valor_id(), conn);
+        auto new_entry = resp.add_entries();
+        new_entry->mutable_key()->assign(val->get_ticker());
+    }
+    s->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST)), msg->get_opcode());
  }
 
 void client_connection::onOrderRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
+    {
+        debug(clazz, "onOrderRequest: Not logged in");
         return;
+    }
 }
 
 void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
+    {
+        debug(clazz, "onSubscriptionRequest: Not logged in");
         return;
+    }
+    latinex::datafeed::SubscriptionRequest sub_req;
+    sub_req.ParseFromString(removeFirstByte(msg->get_payload()));
+    std::string symbol = sub_req.symbol();
+    // get the right book
+    LatinexBook& book = bookProvider->get_book(symbol);
+    // subscribe to the right stuff
+    latinex::datafeed::SubscriptionType type = sub_req.type();
+    switch (type)
+    {
+        case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_TICK:
+        {
+            book.add_tick_listener(this);
+            latinex::datafeed::SubscriptionResponse sub_resp;
+            sub_resp.set_id(sub_req.id());
+            sub_resp.set_type(sub_req.type());
+            sub_resp.set_result(true);
+            s->send(get_hdl(), serialize(sub_resp, to_underlying(MessageType::SUBSCRIPTION)), msg->get_opcode());
+            break;
+        }
+        case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_BAR:
+        {
+            // send all the past bars
+            std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+            std::vector<std::shared_ptr<Valor> > valors = Valor::select_multiple("WHERE ticker = '" + symbol + "'", conn);
+            if (valors.size() > 0) 
+            {
+                auto valor = valors[0];
+                std::vector<std::shared_ptr<Bar> > bars = Bar::select_multiple("WHERE valor_id = " 
+                        + std::to_string(valor->get_id())
+                        + " ORDER BY start DESC LIMIT 100", conn);
+                double open = 0.0;
+                double high = 0.0;
+                double low = 0.0;
+                double close = 0.0;
+                for(auto itr = bars.rbegin(); itr != bars.rend(); itr++)
+                {
+                    auto bar = (*itr);
+                    close = bar->get_close() != 0 ? bar->get_close() : close;
+                    open = bar->get_open() != 0 ? bar->get_open() : close;
+                    high = bar->get_high() != 0 ? bar->get_high() : close;
+                    low = bar->get_low() != 0 ? bar->get_low() : close;
+                    latinex::datafeed::Bar b;
+                    b.set_id(sub_req.id());
+                    b.set_symbol(valor->get_ticker());
+                    b.set_start_date(bar->get_start().substr(0,10));
+                    b.set_open(std::round(open * 100));
+                    b.set_high(std::round(high * 100));
+                    b.set_low(std::round(low * 100));
+                    b.set_close(std::round(close * 100));
+                    b.set_volume(bar->get_volume());
+                    s->send(get_hdl(), serialize(b, to_underlying(MessageType::BAR)), msg->get_opcode());
+                }
+            }
+            latinex::datafeed::SubscriptionResponse sub_resp;
+            sub_resp.set_id(sub_req.id());
+            sub_resp.set_type(sub_req.type());
+            sub_resp.set_key(symbol);
+            sub_resp.set_result(true);
+            s->send(get_hdl(), serialize(sub_resp, to_underlying(MessageType::SUBSCRIPTION)), msg->get_opcode());
+            break;
+        }
+        case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_BBO:
+        case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_LEVEL2:
+            break;
+    }
+}
+
+/****
+ * TickListener<Price> implementation
+ * a book has notified us of a tick. Send it to the client
+ */
+void client_connection::on_tick(const std::string& ticker, uint32_t price)
+{
+    latinex::datafeed::Tick tick;
+    tick.set_symbol(ticker);
+    tick.set_price(price);
+    srv->send(get_hdl(), serialize(tick, 0x05), websocketpp::frame::opcode::binary);
+}
+
+void client_connection::onStockRequest(server* s, server::message_ptr msg)
+{
+    if (!logged_in)
+    {
+        debug(clazz, "onStockRequest: Not logged in");
+        return;
+    }
+    latinex::datafeed::StockRequest req;
+    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    std::string ticker = req.ticker();
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    std::string where = "WHERE ticker = '" + ticker + "'"; 
+    std::vector<std::shared_ptr<Valor> > stocks = Valor::select_multiple(where, conn);
+    latinex::datafeed::StockResponse resp;
+    resp.set_id(req.id());
+    if (stocks.size() > 0) {
+        auto valor = stocks[0];
+        resp.set_type(valor->get_tipo());
+        resp.set_expiry(valor->get_vencimiento());
+        resp.set_lastopen(valor->get_precio());
+        resp.set_lastclose(valor->get_precio());
+        resp.set_ticker(valor->get_ticker());
+        std::shared_ptr<Emisor> emisor = Emisor::select_one(valor->get_emisor_id(), conn);
+        if (emisor != nullptr) {
+            latinex::datafeed::Company* co = resp.mutable_company();
+            co->set_symbol(emisor->get_simbolo());
+            co->set_name(emisor->get_nombre());
+            co->set_desc(emisor->get_desc());
+        }
+    }
+    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK)), websocketpp::frame::opcode::binary);
 }
 

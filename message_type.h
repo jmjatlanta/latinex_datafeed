@@ -6,7 +6,8 @@ enum MessageType {
     ORDER = 0x03, // same in both directions
     SUBSCRIPTION = 0x04, // both request and response
     TICK = 0x05, // response only
-    BBO = 0x06,
-    L2 = 0x07,
-    BAR = 0x08,
+    BBO = 0x06, // response only
+    L2 = 0x07, // response only
+    BAR = 0x08, // response only
+    STOCK = 0x09, // both request and response
 };

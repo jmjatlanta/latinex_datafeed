@@ -13,8 +13,15 @@ template<class Price>
 class BBOListener
 {
     public:
-    virtual void on_new_best_bid(Price in) = 0;
-    virtual void on_new_best_ask(Price in) = 0;
+    virtual void on_new_best_bid(const std::string& symbol, Price in) = 0;
+    virtual void on_new_best_ask(const std::string& symbol, Price in) = 0;
+};
+
+template<class Price>
+class TickListener
+{
+    public:
+    virtual void on_tick(const std::string& symbol, Price in) = 0;
 };
 
 /****
@@ -25,22 +32,41 @@ template<class Price, class Quantity>
 class LocalBook
 {
     public:
-    LocalBook() {}
+    LocalBook(const std::string& symbol) : symbol(symbol) {}
 
-    bool add_listener(BBOListener<Price>* in) 
+    bool add_bbo_listener(BBOListener<Price>* in) 
     { 
-        std::scoped_lock lock(listeners_mutex);
-        listeners.emplace_back(in); 
+        std::scoped_lock lock(bbo_listeners_mutex);
+        bboListeners.emplace_back(in); 
         return true; 
     }
-    bool remove_listener(BBOListener<Price>* in) 
+    bool remove_bbo_listener(BBOListener<Price>* in) 
     { 
-        std::scoped_lock lock(listeners_mutex);
-        for(auto it = listeners.begin(); it != listeners.end(); ++it)
+        std::scoped_lock lock(bbo_listeners_mutex);
+        for(auto it = bboListeners.begin(); it != bboListeners.end(); ++it)
         {
             if ( (*it) == in )
             {
-                listeners.erase(it);
+                bboListeners.erase(it);
+                return true;
+            }
+        }
+        return false;
+    }
+    bool add_tick_listener(TickListener<Price>* in)
+    {
+        std::scoped_lock lock(tick_listeners_mutex);
+        tickListeners.emplace_back(in);;
+        return true;
+    }
+    bool remove_tick_listener(TickListener<Price>* in)
+    {
+        std::scoped_lock lock(tick_listeners_mutex);
+        for(auto it = tickListeners.begin(); it != tickListeners.end(); ++it)
+        {
+            if ( (*it) == in)
+            {
+                tickListeners.erase(it);
                 return true;
             }
         }
@@ -55,7 +81,7 @@ class LocalBook
         {
             auto it2 = bids.emplace(p, q);
             if (it2.second && it2.first == bids.begin())
-                notify_listeners(true, p);
+                notify_bbo_listeners(true, p);
         }
         else
         {
@@ -82,7 +108,7 @@ class LocalBook
             {
                 bids.erase(it);
                 it = bids.begin();
-                notify_listeners(true, (*it).first);
+                notify_bbo_listeners(true, (*it).first);
             }
             else
                 bids.erase(it);
@@ -98,7 +124,7 @@ class LocalBook
         {
             auto it2 = asks.emplace(p, q);
             if (it2.second && it2.first == asks.begin())
-                notify_listeners(false, p);
+                notify_bbo_listeners(false, p);
         }
         else
         {
@@ -125,7 +151,7 @@ class LocalBook
             {
                 asks.erase(it);
                 it = asks.begin();
-                notify_listeners(false, (*it).first);
+                notify_bbo_listeners(false, (*it).first);
             }
             else
                 asks.erase(it);
@@ -135,25 +161,28 @@ class LocalBook
 
     private:
 
-    void notify_listeners(bool new_bid, Price new_price)
+    void notify_bbo_listeners(bool new_bid, Price new_price)
     {
-        std::scoped_lock lock(listeners_mutex);
+        std::scoped_lock lock(bbo_listeners_mutex);
         if (new_bid)
         {
-            for (auto l : listeners)
-                l->on_new_best_bid(new_price);
+            for (auto l : bboListeners)
+                l->on_new_best_bid(symbol, new_price);
         } else {
-            for (auto l : listeners)
-                l->on_new_best_ask(new_price);
+            for (auto l : bboListeners)
+                l->on_new_best_ask(symbol, new_price);
         }
 
     }
 
+    std::string symbol;
     std::map<Price, Quantity, std::greater<Price> > bids; // highest bid on top
     std::mutex bid_mutex;
     std::map<Price, Quantity> asks;
     std::mutex ask_mutex;
-    std::vector<BBOListener<Price>*> listeners;
-    std::mutex listeners_mutex;
+    std::vector<BBOListener<Price>*> bboListeners;
+    std::mutex bbo_listeners_mutex;
+    std::vector<TickListener<Price>*> tickListeners;
+    std::mutex tick_listeners_mutex;
 };
 

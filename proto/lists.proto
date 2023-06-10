@@ -6,20 +6,23 @@ enum ListType {
     LIST_TYPE_UNSPECIFIED = 0;
     LIST_TYPE_WATCH = 1;
     LIST_TYPE_PORTFOLIO = 2;
+    LIST_TYPE_STOCK_TYPES = 3;
 }
 
 message ListRequest {
-    ListType type = 1;
+    uint32 id = 1;
+    ListType type = 2;
 }
 
 message ListEntry {
-    string key = 2;
-    optional uint32 value = 3;
+    string key = 1;
+    uint32 value = 2;
 }
 
 message ListResponse {
-    ListType type = 1;
-    repeated ListEntry entries = 2;
+    uint32 id = 1;
+    ListType type = 2;
+    repeated ListEntry entries = 3;
 }
 
 

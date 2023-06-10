@@ -19,8 +19,8 @@ message SubscriptionRequest {
     uint32 id = 2; /* Unique to session */
     string symbol = 3;
     string start_date = 4;
-    optional string end_date = 5; /* if included, sends response but without subscription */
-    optional string bar_length = 6; /* [Digit]_[Span] i.e. 5_MIN 
+    string end_date = 5; /* if included, sends response but without subscription */
+    string bar_length = 6; /* [Digit]_[Span] i.e. 5_MIN 
                                         valid spans: SEC, MIN, HOUR, DAY, WEEK, MON */
 }
 
@@ -29,37 +29,41 @@ message SubscriptionResponse {
     uint32 id = 2; /* selected by user */
     string key = 3;
     bool result = 4; /* TRUE = success */
-    optional uint32 error_code = 5; /* Most TBD */
-    optional string reason = 6; /* Textual description of problem encountered */
+    uint32 error_code = 5; /* Most TBD */
+    string reason = 6; /* Textual description of problem encountered */
 }
 
 message Tick {
-    string symbol = 1;
-    uint32 price = 2;
-    uint32 quantity = 3;
+    int32 id = 1;
+    string symbol = 2;
+    uint32 price = 3;
+    uint32 quantity = 4;
 }
 
 message Bbo {
-    string symbol = 1;
-    uint32 offer = 2;
-    uint32 bid = 3;
+    int32 id = 1;
+    string symbol = 2;
+    uint32 offer = 3;
+    uint32 bid = 4;
 }
 
 message L2 {
-    string symbol = 1;
-    string mpid = 2;
-    bool bid = 3;
-    uint32 price = 4;
-    int32 qty_delta = 5;
+    int32 id = 1;
+    string symbol = 2;
+    string mpid = 3;
+    bool bid = 4;
+    uint32 price = 5;
+    int32 qty_delta = 6;
 }
 
 message Bar {
-    string symbol = 1;
-    string start_date = 2;
-    uint32 open = 3;
-    uint32 high = 4;
-    uint32 low = 5;
-    uint32 close = 6;
-    uint32 volume = 7;
+    int32 id = 1;
+    string symbol = 2;
+    string start_date = 3;
+    uint32 open = 4;
+    uint32 high = 5;
+    uint32 low = 6;
+    uint32 close = 7;
+    uint32 volume = 8;
 }
 

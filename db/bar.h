@@ -15,8 +15,8 @@ class Bar : public DbTable
     Bar(const sql::ResultSet& rs);
 
     uint64_t get_id() const { return id; }
-     get_start() const { return start; }
-    bool set_start( in) { return set_value(start, in); }
+    std::string get_start() const { return start; }
+    bool set_start(const std::string& in) { return set_value(start, in); }
     double get_open() const { return open; }
     bool set_open(double in) { return set_value(open, in); }
     double get_high() const { return high; }
@@ -39,7 +39,7 @@ class Bar : public DbTable
 
     private:
     uint64_t id = 0;
-     start = 0;
+    std::string start = "";
     double open = 0.0;
     double high = 0.0;
     double low = 0.0;

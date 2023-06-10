@@ -4,6 +4,7 @@
  */
 
 #include "local_book.h"
+#include "book_provider.h"
 #include "itch.h"
 #include "zmq_itch_feed_client.h"
 #include "client_connection.h"
@@ -22,8 +23,6 @@ typedef websocketpp::server<websocketpp::config::asio> server;
 using websocketpp::lib::placeholders::_1;
 using websocketpp::lib::placeholders::_2;
 using websocketpp::lib::bind;
-
-typedef LocalBook<uint32_t, uint32_t> LatinexBook;
 
 /***
  * A class that can keep up with orders coming in from ITCH
@@ -140,7 +139,7 @@ class ItchOrder
 /***
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
-class datafeed_server : public ZmqItchFeedClient  {
+class datafeed_server : public ZmqItchFeedClient, public BookProvider  {
     public:
     datafeed_server() : ZmqItchFeedClient("tcp://127.0.0.1:12001") {
         m_endpoint.set_error_channels(websocketpp::log::elevel::all);
@@ -165,7 +164,7 @@ class datafeed_server : public ZmqItchFeedClient  {
 
     void on_open(websocketpp::connection_hdl hdl) {
         std::scoped_lock lock(connections_mutex);
-        m_connections.emplace(hdl, hdl);
+        m_connections.try_emplace(hdl, hdl, &m_endpoint, this);
     }
     
     void on_close(websocketpp::connection_hdl hdl) {
@@ -179,6 +178,7 @@ class datafeed_server : public ZmqItchFeedClient  {
      * @msg the message
      */
     void on_message(websocketpp::connection_hdl hdl, server::message_ptr msg) {
+        // forward the message to the appropriate client_connection
         std::scoped_lock lock(connections_mutex);
         (*m_connections.find(hdl)).second.on_message(&m_endpoint, msg);
     }
@@ -209,6 +209,11 @@ class datafeed_server : public ZmqItchFeedClient  {
                 get_book(in.get_string(itch::add_order_with_mpid::STOCK)) );
         return true; 
     }
+
+    /***
+     * Itch is informing us that an order has been executed
+     * @param in the order details
+     */
     virtual bool onOrderExecuted(const itch::order_executed& in) 
     { 
         auto& order = get_order( in.get_int(itch::order_executed::ORDER_REFERENCE_NUMBER) );
@@ -271,9 +276,12 @@ class datafeed_server : public ZmqItchFeedClient  {
         m_endpoint.run();
     }
 
-    LatinexBook& get_book(const std::string& symbol)
+    LatinexBook& get_book(const std::string& symbol) override
     {
-        return  order_books[symbol];
+        auto itr = order_books.find(symbol);
+        if (itr == order_books.end())
+            itr = order_books.emplace(symbol, symbol).first;
+        return  (*itr).second;
     }
 
     ItchOrder& get_order(uint64_t ref)

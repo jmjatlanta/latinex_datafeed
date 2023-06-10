@@ -24,7 +24,7 @@ DbConnection::~DbConnection() {
 std::shared_ptr<DbConnection> DbConnection::GetDbConnection()
 {
     // TODO: Get from pool
-    return std::make_shared<DbConnection>("localhost", "latinex", "asdfjiklj;lkj", "latinex");
+    return std::make_shared<DbConnection>("localhost", "root", "hsd18655", "latinex");
 }
 
 bool DbConnection::attemptConnect(bool reconnect)

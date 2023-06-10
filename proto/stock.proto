@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package latinex.datafeed;
+
+message Company {
+    string symbol = 1;
+    string name = 2;
+    string desc = 3;
+    string country = 4;
+    string website = 5;
+    string sector = 6;
+    uint32 numEmployees = 7;
+}
+
+message StockResponse {
+    uint32 id = 1;
+    string ticker = 2;
+    string type = 3;
+    string expiry = 4;
+    Company company = 5;
+    uint64 lastOpen = 6;
+    uint64 lastClose = 7;
+}
+
+message StockRequest {
+    uint32 id = 1;
+    string ticker = 2;
+}
+

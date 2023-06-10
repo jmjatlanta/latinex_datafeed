@@ -14,7 +14,14 @@ add_executable(datafeed_server
     client_connection.cpp
     db/db_connection.cpp
     db/inversionista_identidad.cpp
+    db/inversionista_watchlist.cpp
+    db/valor.cpp
+    db/emisor.cpp
+    db/bar.cpp
     proto/login.pb.cc
+    proto/lists.pb.cc
+    proto/subscription.pb.cc
+    proto/stock.pb.cc
 )
 
 target_include_directories(datafeed_server PRIVATE

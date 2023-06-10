@@ -6,17 +6,17 @@ class MyBBOListener : public BBOListener<int>
 {
     public:
     MyBBOListener() {}
-    void on_new_best_bid(int bid) { best_bid = bid; }
-    void on_new_best_ask(int ask) { best_ask = ask; }
+    void on_new_best_bid(const std::string& symbol, int bid) { best_bid = bid; }
+    void on_new_best_ask(const std::string& symbol, int ask) { best_ask = ask; }
     int best_bid = 0.0;
     int best_ask = std::numeric_limits<int>::max();
 };
 
 TEST(LocalBookTests, count)
 {
-    LocalBook<int, int> book;
+    LocalBook<int, int> book("INTL");
     MyBBOListener listener;
-    book.add_listener(&listener);
+    book.add_bbo_listener(&listener);
 
     book.add_bid(100, 100);
     EXPECT_EQ(listener.best_bid, 100);
