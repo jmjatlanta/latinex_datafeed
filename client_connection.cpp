@@ -12,6 +12,7 @@
 #include "subscription.pb.h"
 #include "stock.pb.h"
 #include "account.pb.h"
+#include "order.pb.h"
 #include "message_type.h"
 
 template<typename E>
@@ -43,7 +44,7 @@ void client_connection::on_message(server* s, server::message_ptr msg)
             onListRequest(s, msg);
             break;
         case MessageType::ORDER:
-            onOrderRequest(s, msg);
+            onActiveOrdersRequest(s, msg);
             break;
         case MessageType::SUBSCRIPTION:
             onSubscriptionRequest(s, msg);
@@ -125,34 +126,43 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
     s->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST)), msg->get_opcode());
  }
 
-void client_connection::onActiveOrderRequest(server* s, server::message_ptr msg)
+void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
     {
         debug(clazz, "onOrderRequest: Not logged in");
         return;
     }
-    latinex::datafeed::ActiveOrderRequest req;
+    latinex::datafeed::ActiveOrdersRequest req;
     req.ParseFromString(removeFirstByte(msg->get_payload()));
-    latinex::datafeed::ActiveOrderResponse resp;
+    latinex::datafeed::ActiveOrdersResponse resp;
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     std::vector< std::shared_ptr< Order > > dbOrders = Order::select_multiple(
-            "WHERE account_id = " + std::to_string(req->get_account_id()), conn);
+            "WHERE account_id = " + std::to_string(req.account_id()), conn);
     for( auto dbOrd : dbOrders )
     {
-        auto stock = Valor::select_one(dbOrd->get_valor_id());
-        if (stock != nullptr)
+        auto valor = Valor::select_one(dbOrd->get_valor_id(), conn);
+        if (valor != nullptr)
         {
-            auto o = resp.add_entries();
-            o->set_cl_ord_id(dbOrd->cl_ord_id());
-            o->set_symbol(stock->get_simbolo);
+            auto o = resp.add_orders();
+            o->set_cl_ord_id(dbOrd->get_cl_ord_id());
+            o->set_symbol(valor->get_ticker());
             std::string dbType = dbOrd->get_type();
-            if (dbType == "LIMIT")
-                o->set_type(latinex::datafeed::OrderType::ORDER_TYPE_LMT);
-            if (dbType == "MARKET")
+            if (dbType == "MKT")
                 o->set_type(latinex::datafeed::OrderType::ORDER_TYPE_MKT);
+            if (dbType == "LMT")
+                o->set_type(latinex::datafeed::OrderType::ORDER_TYPE_LMT);
+            if (dbType == "STP")
+                o->set_type(latinex::datafeed::OrderType::ORDER_TYPE_STP);
+            if (dbType == "STP_LMT")
+                o->set_type(latinex::datafeed::OrderType::ORDER_TYPE_STP_LMT);
             std::string dbTIF = dbOrd->get_tif();
-            o->set_type(dbOrd->type());
+            if (dbTIF == "DAY")
+                o->set_tif(latinex::datafeed::TIF::TIF_DAY);
+            if (dbTIF == "GTC")
+                o->set_tif(latinex::datafeed::TIF::TIF_GTC);
+            if (dbTIF == "FOK")
+                o->set_tif(latinex::datafeed::TIF::TIF_FOK);
         }
     }
     s->send(get_hdl(), serialize(resp, to_underlying(MessageType::ORDER)), msg->get_opcode());

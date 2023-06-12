@@ -22,6 +22,7 @@ find_package( Protobuf 1.0 REQUIRED)
 protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS 
     proto/login.proto
     proto/lists.proto
+    proto/order.proto
     proto/subscription.proto
     proto/stock.proto
     proto/account.proto
@@ -38,6 +39,7 @@ add_executable(datafeed_server
     db/bar.cpp
     db/portfolio_entry.cpp
     db/account.cpp
+    db/order.cpp
     ${PROTO_SRCS}
     ${PROTO_HDRS}
 )

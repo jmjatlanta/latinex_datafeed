@@ -1,9 +1,9 @@
 #include "order.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `inversionista_id` FROM order ";
-std::string Order::insert_statement = "INSERT INTO order (`cl_ord_id`, `quantity`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `inversionista_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-std::string Order::update_statement = "UPDATE order set cl_ord_id = ?, quantity = ?, remaining_qty = ?, limit_price = ?, stop_price = ?, status = ?, valor_id = ?, inversionista_id = ? WHERE id = ?";
+std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id` FROM order ";
+std::string Order::insert_statement = "INSERT INTO order (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+std::string Order::update_statement = "UPDATE order set cl_ord_id = ?, quantity = ?, type = ?, tif = ?, remaining_qty = ?, limit_price = ?, stop_price = ?, status = ?, valor_id = ?, account_id = ? WHERE id = ?";
 
 Order::Order()
 { }
@@ -13,12 +13,14 @@ Order::Order(const sql::ResultSet& rs) : Order()
     id = rs.getInt("id");
     cl_ord_id = rs.getString("cl_ord_id");
     quantity = rs.getInt("quantity");
+    type = rs.getString("type");
+    tif = rs.getString("tif");
     remaining_qty = rs.getInt("remaining_qty");
     limit_price = rs.getInt("limit_price");
     stop_price = rs.getInt("stop_price");
     status = rs.getString("status");
     valor_id = rs.getInt("valor_id");
-    inversionista_id = rs.getInt("inversionista_id");
+    account_id = rs.getInt("account_id");
 }
 
 bool Order::save(std::shared_ptr<DbConnection> conn)
@@ -35,15 +37,17 @@ bool Order::save(std::shared_ptr<DbConnection> conn)
             prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
         prepStmt->setString(1, cl_ord_id);
         prepStmt->setInt(2, quantity);
-        prepStmt->setInt(3, remaining_qty);
-        prepStmt->setInt(4, limit_price);
-        prepStmt->setInt(5, stop_price);
-        prepStmt->setString(6, status);
-        prepStmt->setInt(7, valor_id);
-        prepStmt->setInt(8, inversionista_id);
+        prepStmt->setString(3, type);
+        prepStmt->setString(4, tif);
+        prepStmt->setInt(5, remaining_qty);
+        prepStmt->setInt(6, limit_price);
+        prepStmt->setInt(7, stop_price);
+        prepStmt->setString(8, status);
+        prepStmt->setInt(9, valor_id);
+        prepStmt->setInt(10, account_id);
 
         if (id != 0)
-             prepStmt->setInt(9, id);
+             prepStmt->setInt(11, id);
         is_dirty = false;
         if (id == 0)
         {

@@ -22,6 +22,10 @@ class Order : public DbTable
     bool set_cl_ord_id(const std::string& in) { return set_value(cl_ord_id, in); }
     uint64_t get_quantity() const { return quantity; }
     bool set_quantity(uint64_t in) { return set_value(quantity, in); }
+    std::string get_type() const { return type; }
+    bool set_type(const std::string& in) { return set_value(type, in); }
+    std::string get_tif() const { return tif; }
+    bool set_tif(const std::string& in) { return set_value(tif, in); }
     uint64_t get_remaining_qty() const { return remaining_qty; }
     bool set_remaining_qty(uint64_t in) { return set_value(remaining_qty, in); }
     uint64_t get_limit_price() const { return limit_price; }
@@ -32,8 +36,8 @@ class Order : public DbTable
     bool set_status(const std::string& in) { return set_value(status, in); }
     uint64_t get_valor_id() const { return valor_id; }
     bool set_valor_id(uint64_t in) { return set_value(valor_id, in); }
-    uint64_t get_inversionista_id() const { return inversionista_id; }
-    bool set_inversionista_id(uint64_t in) { return set_value(inversionista_id, in); }
+    uint64_t get_account_id() const { return account_id; }
+    bool set_account_id(uint64_t in) { return set_value(account_id, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
 
@@ -44,10 +48,12 @@ class Order : public DbTable
     uint64_t id = 0;
     std::string cl_ord_id = "";
     uint64_t quantity = 0;
+    std::string type = "";
+    std::string tif = "";
     uint64_t remaining_qty = 0;
     uint64_t limit_price = 0;
     uint64_t stop_price = 0;
     std::string status = "";
     uint64_t valor_id = 0;
-    uint64_t inversionista_id = 0;
+    uint64_t account_id = 0;
 };

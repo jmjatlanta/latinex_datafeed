@@ -19,8 +19,8 @@ enum OrderType {
 
 message Order {
     TIF tif = 1;
-    OrderType type = 3;
-    uint32 cl_ord_id = 2;
+    OrderType type = 2;
+    string cl_ord_id = 3;
     string symbol = 4;
     uint32 quantity = 5;
     uint32 remaining_qty = 6;
@@ -39,5 +39,5 @@ message ActiveOrdersRequest {
 
 message ActiveOrdersResponse {
     uint32 id = 1;
-    repeated Order orders;
+    repeated Order orders = 2;
 }
