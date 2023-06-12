@@ -6,6 +6,7 @@
 #include "db/bar.h"
 #include "db/account.h"
 #include "db/portfolio_entry.h"
+#include "db/order.h"
 #include "login.pb.h"
 #include "lists.pb.h"
 #include "subscription.pb.h"
@@ -124,13 +125,37 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
     s->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST)), msg->get_opcode());
  }
 
-void client_connection::onOrderRequest(server* s, server::message_ptr msg)
+void client_connection::onActiveOrderRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
     {
         debug(clazz, "onOrderRequest: Not logged in");
         return;
     }
+    latinex::datafeed::ActiveOrderRequest req;
+    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::ActiveOrderResponse resp;
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    std::vector< std::shared_ptr< Order > > dbOrders = Order::select_multiple(
+            "WHERE account_id = " + std::to_string(req->get_account_id()), conn);
+    for( auto dbOrd : dbOrders )
+    {
+        auto stock = Valor::select_one(dbOrd->get_valor_id());
+        if (stock != nullptr)
+        {
+            auto o = resp.add_entries();
+            o->set_cl_ord_id(dbOrd->cl_ord_id());
+            o->set_symbol(stock->get_simbolo);
+            std::string dbType = dbOrd->get_type();
+            if (dbType == "LIMIT")
+                o->set_type(latinex::datafeed::OrderType::ORDER_TYPE_LMT);
+            if (dbType == "MARKET")
+                o->set_type(latinex::datafeed::OrderType::ORDER_TYPE_MKT);
+            std::string dbTIF = dbOrd->get_tif();
+            o->set_type(dbOrd->type());
+        }
+    }
+    s->send(get_hdl(), serialize(resp, to_underlying(MessageType::ORDER)), msg->get_opcode());
 }
 
 template<typename T>
