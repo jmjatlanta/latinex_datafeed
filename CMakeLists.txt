@@ -9,6 +9,14 @@ add_subdirectory(test)
 find_package( Boost 1.62 REQUIRED)
 find_package( Protobuf 1.0 REQUIRED)
 
+protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS 
+    proto/login.proto
+    proto/lists.proto
+    proto/subscription.proto
+    proto/stock.proto
+    proto/account.proto
+)
+
 add_executable(datafeed_server 
     server.cpp 
     client_connection.cpp
@@ -18,10 +26,8 @@ add_executable(datafeed_server
     db/valor.cpp
     db/emisor.cpp
     db/bar.cpp
-    proto/login.pb.cc
-    proto/lists.pb.cc
-    proto/subscription.pb.cc
-    proto/stock.pb.cc
+    ${PROTO_SRCS}
+    ${PROTO_HDRS}
 )
 
 target_include_directories(datafeed_server PRIVATE
