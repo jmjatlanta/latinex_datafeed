@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package latinex.datafeed;
+
+message PortfolioEntry {
+    uint32 id = 1;
+    uint32 quantity = 2;
+    string symbol = 3;
+    uint64 total_price = 4;
+    uint64 net_price = 5;
+}
+
+message AccountRequest
+{
+    uint32 id = 1;
+}
+
+message Account
+{
+    uint32 id = 1;
+    string name = 2;
+    uint64 balance = 3;
+    uint64 available_balance = 4;
+    repeated PortfolioEntry entries = 5;
+}

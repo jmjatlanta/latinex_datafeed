@@ -27,5 +27,6 @@ message Order {
     uint32 lmt_price = 7;
     uint32 stp_price = 8;
     uint32 exchange_id = 9;
+    string status = 10;
 }
 
