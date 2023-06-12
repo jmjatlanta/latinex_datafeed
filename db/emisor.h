@@ -2,6 +2,9 @@
 #include "db_table.h"
 #include "db_connection.h"
 #include <cppconn/resultset.h>
+#include <vector>
+#include <string>
+#include <cstdint>
 
 class Emisor : public DbTable
 {
@@ -27,6 +30,8 @@ class Emisor : public DbTable
     bool set_sitio_web(const std::string& in) { return set_value(sitio_web, in); }
     uint64_t get_num_trabajadores() const { return num_trabajadores; }
     bool set_num_trabajadores(uint64_t in) { return set_value(num_trabajadores, in); }
+    std::string get_sector() const { return sector; }
+    bool set_sector(const std::string& in) { return set_value(sector, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
 
@@ -41,4 +46,5 @@ class Emisor : public DbTable
     std::string pais = "";
     std::string sitio_web = "";
     uint64_t num_trabajadores = 0;
+    std::string sector = "";
 };

@@ -1,9 +1,9 @@
 #include "emisor.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Emisor::select_statement = "SELECT `id`, `simbolo`, `nombre`, `desc`, `pais`, `sitio_web`, `num_trabajadores` FROM emisor ";
-std::string Emisor::insert_statement = "INSERT INTO emisor (`simbolo`, `nombre`, `desc`, `pais`, `sitio_web`, `num_trabajadores`) VALUES (?, ?, ?, ?, ?, ?)";
-std::string Emisor::update_statement = "UPDATE emisor set simbolo = ?, nombre = ?, desc = ?, pais = ?, sitio_web = ?, num_trabajadores = ? WHERE id = ?";
+std::string Emisor::select_statement = "SELECT `id`, `simbolo`, `nombre`, `desc`, `pais`, `sitio_web`, `num_trabajadores`, `sector` FROM emisor ";
+std::string Emisor::insert_statement = "INSERT INTO emisor (`simbolo`, `nombre`, `desc`, `pais`, `sitio_web`, `num_trabajadores`, `sector`) VALUES (?, ?, ?, ?, ?, ?, ?)";
+std::string Emisor::update_statement = "UPDATE emisor set simbolo = ?, nombre = ?, desc = ?, pais = ?, sitio_web = ?, num_trabajadores = ?, sector = ? WHERE id = ?";
 
 Emisor::Emisor()
 { }
@@ -17,6 +17,7 @@ Emisor::Emisor(const sql::ResultSet& rs) : Emisor()
     pais = rs.getString("pais");
     sitio_web = rs.getString("sitio_web");
     num_trabajadores = rs.getInt("num_trabajadores");
+    sector = rs.getString("sector");
 }
 
 bool Emisor::save(std::shared_ptr<DbConnection> conn)
@@ -37,9 +38,10 @@ bool Emisor::save(std::shared_ptr<DbConnection> conn)
         prepStmt->setString(4, pais);
         prepStmt->setString(5, sitio_web);
         prepStmt->setInt(6, num_trabajadores);
+        prepStmt->setString(7, sector);
 
         if (id != 0)
-             prepStmt->setInt(7, id);
+             prepStmt->setInt(8, id);
         is_dirty = false;
         if (id == 0)
         {

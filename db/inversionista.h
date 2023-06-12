@@ -2,6 +2,9 @@
 #include "db_table.h"
 #include "db_connection.h"
 #include <cppconn/resultset.h>
+#include <vector>
+#include <string>
+#include <cstdint>
 
 class Inversionista : public DbTable
 {

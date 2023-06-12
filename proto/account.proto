@@ -18,7 +18,7 @@ message AccountRequest
 message Account
 {
     uint32 id = 1;
-    string name = 2;
+    string desc = 2;
     uint64 balance = 3;
     uint64 available_balance = 4;
     repeated PortfolioEntry entries = 5;
