@@ -3,8 +3,15 @@ set(CMAKE_CXX_STANDARD 17)
 
 project(datafeed_server)
 
-set(MYSQL_DIR /usr/local/mysql-connector-c++-8.0.16)
-SET(ZMQ_DIR /usr/local/Cellar/zeromq/4.3.4/lib)
+if (APPLE)
+    set(MYSQL_DIR /usr/local/mysql-connector-c++-8.0.16)
+    set(MYSQL_INCLUDE_DIR ${MYSQL_DIR})
+    set(MYSQL_LIB_DIR ${MYSQL_DIR}/lib64)
+    set(ZMQ_LIB_DIR /usr/local/Cellar/zeromq/4.3.4/lib)
+else(APPLE)
+    set(ZMQ_LIB_DIR /usr/lib/x86_64-linux-gnu)
+    set(MYSQL_LIB_DIR ${ZMQ_LIB_DIR})
+endif(APPLE)
 
 #add_subdirectory(db)
 add_subdirectory(test)
@@ -41,13 +48,12 @@ target_include_directories(datafeed_server PRIVATE
     ${Boost_INCLUDE_DIR}
     ${MYSQL_INCLUDE_DIR}
     ${MYSQL_DIR}/include/jdbc
-    libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
     nasdaq_itch_ouch/include
 )
 
 target_link_libraries(datafeed_server
-    ${ZMQ_DIR}/libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
-    ${MYSQL_DIR}/lib64/libmysqlcppconn${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${ZMQ_LIB_DIR}/libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${MYSQL_LIB_DIR}/libmysqlcppconn${CMAKE_SHARED_LIBRARY_SUFFIX}
     protobuf::libprotobuf
 )
 
