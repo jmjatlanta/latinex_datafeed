@@ -279,7 +279,7 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
     {
         // add account to response
         auto protoAccount = resp.add_accounts();
-        protoAccount->set_name(dbAcct->get_desc());
+        protoAccount->set_desc(dbAcct->get_desc());
         // add portfolio entries
         where = "WHERE account_id = " + std::to_string(dbAcct->get_id());
         std::vector<std::shared_ptr<Portfolio_entry> > dbEntries = Portfolio_entry::select_multiple(where, conn);
