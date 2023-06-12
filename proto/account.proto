@@ -23,3 +23,9 @@ message Account
     uint64 available_balance = 4;
     repeated PortfolioEntry entries = 5;
 }
+
+message AccountResponse
+{
+    uint32 id = 1;
+    repeated Account accounts = 2;
+}

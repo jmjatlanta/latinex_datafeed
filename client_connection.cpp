@@ -4,10 +4,13 @@
 #include "db/valor.h"
 #include "db/emisor.h"
 #include "db/bar.h"
-#include "proto/login.pb.h"
-#include "proto/lists.pb.h"
-#include "proto/subscription.pb.h"
-#include "proto/stock.pb.h"
+#include "db/account.h"
+#include "db/portfolio_entry.h"
+#include "login.pb.h"
+#include "lists.pb.h"
+#include "subscription.pb.h"
+#include "stock.pb.h"
+#include "account.pb.h"
 #include "message_type.h"
 
 template<typename E>
@@ -46,6 +49,9 @@ void client_connection::on_message(server* s, server::message_ptr msg)
             break;
         case MessageType::STOCK:
             onStockRequest(s, msg);
+            break;
+        case MessageType::ACCOUNT:
+            onAccountRequest(s, msg);
             break;
     }
 }
@@ -127,6 +133,15 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     }
 }
 
+template<typename T>
+std::shared_ptr<T> select_one(const T& obj, const std::string& whereClause, std::shared_ptr<DbConnection> conn)
+{
+    std::vector<std::shared_ptr<T> > recs = T::select_multiple(whereClause, conn);
+    if (recs.size() > 0)
+        return recs[0];
+    return nullptr;
+}
+
 void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
@@ -157,10 +172,10 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
         {
             // send all the past bars
             std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-            std::vector<std::shared_ptr<Valor> > valors = Valor::select_multiple("WHERE ticker = '" + symbol + "'", conn);
-            if (valors.size() > 0) 
+            Valor v;
+            std::shared_ptr<Valor> valor = select_one(v, "WHERE ticker = '" + symbol + "'", conn);
+            if (valor != nullptr) 
             {
-                auto valor = valors[0];
                 std::vector<std::shared_ptr<Bar> > bars = Bar::select_multiple("WHERE valor_id = " 
                         + std::to_string(valor->get_id())
                         + " ORDER BY start DESC LIMIT 100", conn);
@@ -246,3 +261,38 @@ void client_connection::onStockRequest(server* s, server::message_ptr msg)
     srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK)), websocketpp::frame::opcode::binary);
 }
 
+void client_connection::onAccountRequest(server* s, server::message_ptr msg)
+{
+    if (!logged_in)
+    {
+        debug(clazz, "onAccountRequest: Not logged in");
+        return;
+    }
+    latinex::datafeed::AccountRequest req;
+    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    // gather the account info
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    std::string where = "WHERE inversionista_id = " + std::to_string(user_id) ; 
+    std::vector<std::shared_ptr<Account> > dbAccts = Account::select_multiple(where, conn);
+    latinex::datafeed::AccountResponse resp;
+    for(auto dbAcct : dbAccts)
+    {
+        // add account to response
+        auto protoAccount = resp.add_accounts();
+        protoAccount->set_name(dbAcct->get_desc());
+        // add portfolio entries
+        where = "WHERE account_id = " + std::to_string(dbAcct->get_id());
+        std::vector<std::shared_ptr<Portfolio_entry> > dbEntries = Portfolio_entry::select_multiple(where, conn);
+        for(auto pe : dbEntries)
+        {
+            auto valor = Valor::select_one(pe->get_valor_id(), conn);
+            latinex::datafeed::PortfolioEntry e;
+            e.set_id(pe->get_id());
+            auto ptr = protoAccount->add_entries();
+            ptr->set_id(pe->get_id());
+            ptr->set_quantity(pe->get_quantity());
+            ptr->set_symbol(valor->get_ticker());
+        }
+    }
+    resp.set_id(req.id());
+}

@@ -26,12 +26,15 @@ add_executable(datafeed_server
     db/valor.cpp
     db/emisor.cpp
     db/bar.cpp
+    db/portfolio_entry.cpp
+    db/account.cpp
     ${PROTO_SRCS}
     ${PROTO_HDRS}
 )
 
 target_include_directories(datafeed_server PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../websocketpp
+    ${CMAKE_CURRENT_BINARY_DIR}
     ${Boost_INCLUDE_DIR}
     libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
     nasdaq_itch_ouch/include

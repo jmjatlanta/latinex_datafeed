@@ -76,5 +76,6 @@ class client_connection : public TickListener<uint32_t> {
     void onOrderRequest(server* s, server::message_ptr msg);
     void onSubscriptionRequest(server* s, server::message_ptr msg);
     void onStockRequest(server* s, server::message_ptr msg);
+    void onAccountRequest(server* s, server::message_ptr msg);
 };
 
