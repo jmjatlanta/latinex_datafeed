@@ -55,6 +55,9 @@ void client_connection::on_message(server* s, server::message_ptr msg)
         case MessageType::ACCOUNT:
             onAccountRequest(s, msg);
             break;
+        case MessageType::INDIVIDUAL_ORDER:
+            onOrderRequest(s, msg);
+            break;
     }
 }
 
@@ -169,7 +172,7 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
 }
 
 template<typename T>
-std::shared_ptr<T> select_one(const T& obj, const std::string& whereClause, std::shared_ptr<DbConnection> conn)
+std::shared_ptr<T> select_one(const std::string& whereClause, std::shared_ptr<DbConnection> conn)
 {
     std::vector<std::shared_ptr<T> > recs = T::select_multiple(whereClause, conn);
     if (recs.size() > 0)
@@ -207,8 +210,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
         {
             // send all the past bars
             std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-            Valor v;
-            std::shared_ptr<Valor> valor = select_one(v, "WHERE ticker = '" + symbol + "'", conn);
+            std::shared_ptr<Valor> valor = select_one<Valor>("WHERE ticker = '" + symbol + "'", conn);
             if (valor != nullptr) 
             {
                 std::vector<std::shared_ptr<Bar> > bars = Bar::select_multiple("WHERE valor_id = " 
@@ -296,6 +298,78 @@ void client_connection::onStockRequest(server* s, server::message_ptr msg)
     srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK)), websocketpp::frame::opcode::binary);
 }
 
+std::string convert_order_type( latinex::datafeed::OrderType orderType)
+{
+    switch(orderType)
+    {
+        case latinex::datafeed::OrderType::ORDER_TYPE_MKT:
+            return "MKT";
+        case latinex::datafeed::OrderType::ORDER_TYPE_LMT:
+            return "LMT";
+        case latinex::datafeed::OrderType::ORDER_TYPE_STP:
+            return "STP";
+        case latinex::datafeed::OrderType::ORDER_TYPE_STP_LMT:
+            return "STP_LMT";
+        default:
+            return "UNSPECIFIED";
+    }
+}
+
+std::string convert_tif( latinex::datafeed::TIF tif)
+{
+    switch(tif)
+    {
+        case latinex::datafeed::TIF::TIF_GTC:
+            return "GTC";
+        case latinex::datafeed::TIF::TIF_DAY:
+            return "DAY";
+        case latinex::datafeed::TIF::TIF_FOK:
+            return "FOK";
+        default:
+            return "UNSPECIFIED";
+    }
+}
+
+uint64_t ticker_to_id(const std::string& ticker, std::shared_ptr<DbConnection> conn)
+{
+    std::shared_ptr<Valor> valor = select_one<Valor>(std::string("WHERE ticker = '") + ticker + "'", conn);
+    if (valor == nullptr)
+        return 0;
+    return valor->get_id();
+}
+
+void client_connection::onOrderRequest(server* s, server::message_ptr msg)
+{
+    if (!logged_in)
+    {
+        debug(clazz, "onOrderRequest: Not logged in");
+    }
+    debug(clazz, "onOrderRequest: New order coming in ");
+    latinex::datafeed::Order req;
+    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    // save to db
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    Order ord;
+    ord.set_cl_ord_id(req.cl_ord_id());
+    ord.set_quantity(req.quantity());
+    ord.set_type( convert_order_type(req.type()));
+    ord.set_tif( convert_tif(req.tif()));
+    ord.set_limit_price( req.lmt_price());
+    ord.set_stop_price( req.stp_price() );
+    ord.set_valor_id( ticker_to_id(req.symbol(), conn));
+    ord.set_account_id( req.account_id() );
+    ord.set_status("submitted");
+    debug(clazz, "About to save new order");
+    bool res = ord.save(conn);
+    debug(clazz, std::string("Order save result: ") + (res ? "true" : "false"));
+    // transmit to risk module
+    // set new data in protobuf order
+    req.set_id(ord.get_id());
+    req.set_status("submitted");
+    // transmit protobuf order back to client
+    s->send(get_hdl(), serialize(req, to_underlying(MessageType::INDIVIDUAL_ORDER)), websocketpp::frame::opcode::binary);
+}
+
 void client_connection::onAccountRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
@@ -314,7 +388,10 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
     {
         // add account to response
         auto protoAccount = resp.add_accounts();
+        protoAccount->set_id(dbAcct->get_id());
         protoAccount->set_desc(dbAcct->get_desc());
+        protoAccount->set_balance(dbAcct->get_balance());
+        protoAccount->set_available_balance(dbAcct->get_available_balance());
         // add portfolio entries
         where = "WHERE account_id = " + std::to_string(dbAcct->get_id());
         std::vector<std::shared_ptr<Portfolio_entry> > dbEntries = Portfolio_entry::select_multiple(where, conn);
@@ -330,4 +407,5 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
         }
     }
     resp.set_id(req.id());
+    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::ACCOUNT)), websocketpp::frame::opcode::binary);
 }

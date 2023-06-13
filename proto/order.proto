@@ -30,6 +30,8 @@ message Order {
     string status = 10;
     uint64 total_price = 11;
     uint64 net_price = 12;
+    uint64 account_id = 13;
+    uint64 id = 14;
 }
 
 message ActiveOrdersRequest {

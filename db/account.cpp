@@ -1,9 +1,9 @@
 #include "account.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Account::select_statement = "SELECT `id`, `desc`, `inversionista_id` FROM account ";
-std::string Account::insert_statement = "INSERT INTO account (`desc`, `inversionista_id`) VALUES (?, ?)";
-std::string Account::update_statement = "UPDATE account set desc = ?, inversionista_id = ? WHERE id = ?";
+std::string Account::select_statement = "SELECT `id`, `desc`, `balance`, `available_balance`, `inversionista_id` FROM account ";
+std::string Account::insert_statement = "INSERT INTO account (`desc`, `balance`, `available_balance`, `inversionista_id`) VALUES (?, ?, ?, ?)";
+std::string Account::update_statement = "UPDATE account set desc = ?, balance = ?, available_balance = ?, inversionista_id = ? WHERE id = ?";
 
 Account::Account()
 { }
@@ -12,6 +12,8 @@ Account::Account(const sql::ResultSet& rs) : Account()
 {
     id = rs.getInt("id");
     desc = rs.getString("desc");
+    balance = rs.getInt("balance");
+    available_balance = rs.getInt("available_balance");
     inversionista_id = rs.getInt("inversionista_id");
 }
 
@@ -28,10 +30,12 @@ bool Account::save(std::shared_ptr<DbConnection> conn)
         else
             prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
         prepStmt->setString(1, desc);
-        prepStmt->setInt(2, inversionista_id);
+        prepStmt->setInt(2, balance);
+        prepStmt->setInt(3, available_balance);
+        prepStmt->setInt(4, inversionista_id);
 
         if (id != 0)
-             prepStmt->setInt(3, id);
+             prepStmt->setInt(5, id);
         is_dirty = false;
         if (id == 0)
         {

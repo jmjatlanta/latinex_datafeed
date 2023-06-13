@@ -143,7 +143,7 @@ class datafeed_server : public ZmqItchFeedClient, public BookProvider  {
     public:
     datafeed_server() : ZmqItchFeedClient("tcp://127.0.0.1:12001") {
         m_endpoint.set_error_channels(websocketpp::log::elevel::all);
-        m_endpoint.set_access_channels(websocketpp::log::alevel::all);
+        m_endpoint.set_access_channels(websocketpp::log::alevel::none);
         m_endpoint.init_asio();
         m_endpoint.set_open_handler(bind(&datafeed_server::on_open, this, ::_1));
         m_endpoint.set_close_handler(bind(&datafeed_server::on_close, this, ::_1));

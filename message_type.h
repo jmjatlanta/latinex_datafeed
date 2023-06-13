@@ -11,4 +11,5 @@ enum MessageType {
     BAR = 0x08, // response only
     STOCK = 0x09, // both request and response
     ACCOUNT = 0x10, // both request and response
+    INDIVIDUAL_ORDER = 0x11, // a single (new) order
 };
