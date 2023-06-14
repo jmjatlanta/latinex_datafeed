@@ -1,5 +1,7 @@
-#include <gtest/gtest.h>
 #include "../local_book.h"
+#include "../latinex_config.h"
+
+#include <gtest/gtest.h>
 #include <limits>
 
 class MyBBOListener : public BBOListener<int>
@@ -55,3 +57,30 @@ TEST(LocalBookTests, count)
     EXPECT_EQ(listener.best_ask, 201);
 }
 
+TEST(LocalBookTests, PriceAndBack)
+{
+    // the normal case
+    long double d1 = 1.123456;
+    Price p1 = to_price(d1);
+    EXPECT_EQ(p1, 1123456);
+    long double d2 = to_long_double(p1);
+    EXPECT_EQ(d2, d1);
+}
+
+TEST(LocalBookTests, RoundUp)
+{
+    long double d1 = 1.9999996;
+    Price p1 = to_price(d1);
+    EXPECT_EQ(p1, 2000000);
+    long double d2 = to_long_double(p1);
+    EXPECT_EQ(d2, 2.0);
+}
+
+TEST(LocalBookTests, RoundDown)
+{
+    long double d1 = 1.9999994;
+    Price p1 = to_price(d1);
+    EXPECT_EQ(p1, 1999999);
+    long double d2 = to_long_double(p1);
+    EXPECT_EQ(d2, 1.999999);
+}

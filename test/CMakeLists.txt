@@ -11,6 +11,7 @@ FetchContent_MakeAvailable(googletest)
 
 file(GLOB src
     local_book_tests.cpp
+    ../latinex_config.cpp
 )
 
 add_executable(test ${src} )

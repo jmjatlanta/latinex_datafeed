@@ -1,0 +1,93 @@
+#pragma once
+
+#include "zmq_itch_feed_client.h"
+#include "local_book.h"
+#include "latinex_config.h"
+#include "exchange_client.h"
+#include <websocketpp/config/asio_no_tls.hpp>
+#include <websocketpp/server.hpp>
+
+typedef websocketpp::server<websocketpp::config::asio> server;
+
+class ItchOrder;
+class client_connection;
+
+typedef LocalBook<Price, Quantity> LatinexBook;
+
+/***
+ * Allow for websocket front ends and ZMQ/ITCH back-end feed
+ */
+class datafeed_server : public ZmqItchFeedClient {
+    public:
+    datafeed_server();
+
+    ~datafeed_server();
+
+    void on_open(websocketpp::connection_hdl hdl);
+    
+    void on_close(websocketpp::connection_hdl hdl);
+
+    /****
+     * A connection handle sent a message
+     * @param hdl the origin
+     * @msg the message
+     */
+    void on_message(websocketpp::connection_hdl hdl, server::message_ptr msg);
+
+    /******
+     * virtual methods from ZmqItchFeedClient
+     */
+
+    virtual bool onSystemEvent(const itch::system_event& in);
+    virtual bool onStockDirectory(const itch::stock_directory& in);
+    virtual bool onStockTradingAction(const itch::stock_trading_action& in);
+    virtual bool onRegShoRestriction(const itch::reg_sho_restriction& in);
+    virtual bool onMarketParticipantPosition(const itch::market_participant_position& in);
+    virtual bool onMwcpDeclineLevel(const itch::mwcp_decline_level& in);
+    virtual bool onMwcpStatus(const itch::mwcp_status& in);
+    virtual bool onIpoQuotingPeriodUpdate(const itch::ipo_quoting_period_update& in);
+    virtual bool onLuldAuctionCollar(const itch::luld_auction_collar& in);
+    virtual bool onOperationalHalt(const itch::operational_halt& in);
+    virtual bool onAddOrder( const itch::add_order& in); 
+    virtual bool onAddOrderWithMpid(const itch::add_order_with_mpid& in);
+
+    /***
+     * Itch is informing us that an order has been executed
+     * @param in the order details
+     */
+    virtual bool onOrderExecuted(const itch::order_executed& in); 
+    virtual bool onOrderExecutedWithPrice(const itch::order_executed_with_price& in);
+    virtual bool onOrderCancel(const itch::order_cancel& in);
+    virtual bool onOrderDelete(const itch::order_delete& in);
+    virtual bool onOrderReplace(const itch::order_replace& in);
+    virtual bool onTrade(const itch::trade& in);
+    virtual bool onCrossTrade(const itch::cross_trade& in);
+    virtual bool onBrokenTrade(const itch::broken_trade& in);
+    virtual bool onNoii(const itch::noii& in);
+    virtual bool onRpii( const itch::rpii& in);
+    virtual bool onDirectListingWithCapitalRaisePriceDiscovery(
+            const itch::direct_listing_with_capital_raise_price_discovery& in);
+
+    void run();
+
+    void shutdown();
+
+    LatinexBook& get_book(const std::string& symbol);
+
+    ItchOrder& get_order(uint64_t ref);
+    
+    void remove_order(const ItchOrder& in);
+
+    private:
+    typedef std::map<websocketpp::connection_hdl, client_connection, 
+            std::owner_less<websocketpp::connection_hdl> > con_list;
+    server m_endpoint;
+    con_list m_connections;
+    std::mutex connections_mutex;
+    // a collection of order books keyed by symbol
+    std::map<std::string, LatinexBook> order_books;
+    // a collection of orders keyed by order reference number
+    std::map<uint64_t, ItchOrder> orders;
+    ExchangeClient fix_client{"../test/myfix_client.xml", "DLD1"};
+    std::atomic<bool> listening = false;
+};

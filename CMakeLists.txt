@@ -11,6 +11,11 @@ if (APPLE)
 else(APPLE)
     set(ZMQ_LIB_DIR /usr/lib/x86_64-linux-gnu)
     set(MYSQL_LIB_DIR ${ZMQ_LIB_DIR})
+    set(LATINEX_EXCHANGE_DIR /home/jmjatlanta/Development/cpp/latinex_exchange)
+    set(FIX8_DIR /home/jmjatlanta/Development/cpp/fix8_install)
+    set(FIX8_LIB_DIR ${FIX8_DIR}/lib)
+    set(POCO_DIR /home/jmjatlanta/Development/cpp/poco)
+    set(POCO_LIB_DIR ${POCO_DIR}/cmake-build/lib)
 endif(APPLE)
 
 #add_subdirectory(db)
@@ -31,6 +36,7 @@ protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS
 add_executable(datafeed_server 
     server.cpp 
     client_connection.cpp
+    latinex_config.cpp
     db/db_connection.cpp
     db/inversionista_identidad.cpp
     db/inversionista_watchlist.cpp
@@ -40,6 +46,12 @@ add_executable(datafeed_server
     db/portfolio_entry.cpp
     db/account.cpp
     db/order.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/Myfix_classes.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/Myfix_types.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/Myfix_traits.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/client.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/helper.cpp
     ${PROTO_SRCS}
     ${PROTO_HDRS}
 )
@@ -50,12 +62,19 @@ target_include_directories(datafeed_server PRIVATE
     ${Boost_INCLUDE_DIR}
     ${MYSQL_INCLUDE_DIR}
     ${MYSQL_DIR}/include/jdbc
-    nasdaq_itch_ouch/include
+    ${LATINEX_EXCHANGE_DIR}/src
+    ${LATINEX_EXCHANGE_DIR}/liquibook/src
+    ${CMAKE_SOURCE_DIR}/nasdaq_itch_ouch/include
+    ${POCO_INCLUDE_DIR}
+    ${FIX8_DIR}/include
 )
 
 target_link_libraries(datafeed_server
     ${ZMQ_LIB_DIR}/libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
     ${MYSQL_LIB_DIR}/libmysqlcppconn${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${FIX8_LIB_DIR}/libfix8${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${POCO_LIB_DIR}/libPocoFoundation${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${POCO_LIB_DIR}/libPocoNet${CMAKE_SHARED_LIBRARY_SUFFIX}
     protobuf::libprotobuf
 )
 

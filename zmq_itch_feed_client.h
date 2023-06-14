@@ -3,6 +3,8 @@
 #include "itch.h"
 #include "zmq.h"
 #include <thread>
+#include <vector>
+#include <stdexcept>
 
 /****
  * Reads ITCH over ZMQ

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "book_provider.h"
+#include "server.h"
 
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
@@ -16,12 +16,12 @@ typedef websocketpp::server<websocketpp::config::asio> server;
 /***
  * provide metadata and functionality around a connection handle
  */
-class client_connection : public TickListener<uint32_t> {
+class client_connection : public TickListener<Price> {
 
     public:
 
-    client_connection(websocketpp::connection_hdl hdl, server* srv, BookProvider* bookProvider) :
-            m_hdl(hdl), m_status("Connecting"), srv(srv), bookProvider(bookProvider) {}
+    client_connection(websocketpp::connection_hdl hdl, server* srv, datafeed_server* datafeedServer) :
+            m_hdl(hdl), m_status("Connecting"), srv(srv), datafeedServer(datafeedServer) {}
 
     virtual ~client_connection() {}
 
@@ -59,7 +59,7 @@ class client_connection : public TickListener<uint32_t> {
     /***
      * Implementation of the TickListener<uint32_t> interface
      */
-    virtual void on_tick(const std::string& ticker, uint32_t price) override;
+    virtual void on_tick(const std::string& ticker, Price price) override;
 
     private:
     websocketpp::connection_hdl m_hdl;
@@ -67,7 +67,7 @@ class client_connection : public TickListener<uint32_t> {
     std::string m_error_reason;
     bool logged_in = false;
     uint64_t user_id = 0;
-    BookProvider* bookProvider = nullptr;
+    datafeed_server* datafeedServer = nullptr;
     server* srv;
 
     private:

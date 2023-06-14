@@ -191,7 +191,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
     sub_req.ParseFromString(removeFirstByte(msg->get_payload()));
     std::string symbol = sub_req.symbol();
     // get the right book
-    LatinexBook& book = bookProvider->get_book(symbol);
+    LatinexBook& book = datafeedServer->get_book(symbol);
     // subscribe to the right stuff
     latinex::datafeed::SubscriptionType type = sub_req.type();
     switch (type)
@@ -257,7 +257,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
  * TickListener<Price> implementation
  * a book has notified us of a tick. Send it to the client
  */
-void client_connection::on_tick(const std::string& ticker, uint32_t price)
+void client_connection::on_tick(const std::string& ticker, Price price)
 {
     latinex::datafeed::Tick tick;
     tick.set_symbol(ticker);
