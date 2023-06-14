@@ -9,6 +9,12 @@ enum TIF {
     TIF_FOK = 3;
 }
 
+enum OrderSide {
+    ORDER_SIDE_UNSPECIFIED = 0;
+    ORDER_SIDE_BUY = 1;
+    ORDER_SIDE_SELL = 2;
+}
+
 enum OrderType {
     ORDER_TYPE_UNSPECIFIED = 0;
     ORDER_TYPE_MKT = 1;
@@ -32,6 +38,7 @@ message Order {
     uint64 net_price = 12;
     uint64 account_id = 13;
     uint64 id = 14;
+    OrderSide side = 15;    
 }
 
 message ActiveOrdersRequest {

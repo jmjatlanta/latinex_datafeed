@@ -23,15 +23,16 @@
 
 typedef websocketpp::server<websocketpp::config::asio> server;
 
+using websocketpp::lib::bind;
 using websocketpp::lib::placeholders::_1;
 using websocketpp::lib::placeholders::_2;
-using websocketpp::lib::bind;
 
 /***
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
-datafeed_server::datafeed_server() : ZmqItchFeedClient("tcp://127.0.0.1:12001") 
+datafeed_server::datafeed_server(const std::string &client_xml_file) : ZmqItchFeedClient("tcp://127.0.0.1:12001")
 {
+    fix_client = std::make_shared<ExchangeClient>(client_xml_file, "DLD1");
     m_endpoint.set_error_channels(websocketpp::log::elevel::all);
     m_endpoint.set_access_channels(websocketpp::log::alevel::none);
     m_endpoint.init_asio();
@@ -40,16 +41,19 @@ datafeed_server::datafeed_server() : ZmqItchFeedClient("tcp://127.0.0.1:12001")
     m_endpoint.set_message_handler(bind(&datafeed_server::on_message, this, ::_1, ::_2));
 }
 
-datafeed_server::~datafeed_server() {
+datafeed_server::~datafeed_server()
+{
     shutdown();
 }
 
-void datafeed_server::on_open(websocketpp::connection_hdl hdl) {
+void datafeed_server::on_open(websocketpp::connection_hdl hdl)
+{
     std::scoped_lock lock(connections_mutex);
     m_connections.try_emplace(hdl, hdl, &m_endpoint, this);
 }
-    
-void datafeed_server::on_close(websocketpp::connection_hdl hdl) {
+
+void datafeed_server::on_close(websocketpp::connection_hdl hdl)
+{
     std::scoped_lock lock(connections_mutex);
     m_connections.erase(hdl);
 }
@@ -59,7 +63,8 @@ void datafeed_server::on_close(websocketpp::connection_hdl hdl) {
  * @param hdl the origin
  * @msg the message
  */
-void datafeed_server::on_message(websocketpp::connection_hdl hdl, server::message_ptr msg) {
+void datafeed_server::on_message(websocketpp::connection_hdl hdl, server::message_ptr msg)
+{
     // forward the message to the appropriate client_connection
     std::scoped_lock lock(connections_mutex);
     (*m_connections.find(hdl)).second.on_message(&m_endpoint, msg);
@@ -69,130 +74,135 @@ void datafeed_server::on_message(websocketpp::connection_hdl hdl, server::messag
  * virtual methods from ZmqItchFeedClient
  */
 
-bool datafeed_server::onSystemEvent(const itch::system_event& in) { return true; }
-bool datafeed_server::onStockDirectory(const itch::stock_directory& in) { return true; }
-bool datafeed_server::onStockTradingAction(const itch::stock_trading_action& in) { return true; }
-bool datafeed_server::onRegShoRestriction(const itch::reg_sho_restriction& in) { return true; }
-bool datafeed_server::onMarketParticipantPosition(const itch::market_participant_position& in) { return true; }
-bool datafeed_server::onMwcpDeclineLevel(const itch::mwcp_decline_level& in) { return true; }
-bool datafeed_server::onMwcpStatus(const itch::mwcp_status& in) { return true; }
-bool datafeed_server::onIpoQuotingPeriodUpdate(const itch::ipo_quoting_period_update& in) { return true; }
-bool datafeed_server::onLuldAuctionCollar(const itch::luld_auction_collar& in) { return true; }
-bool datafeed_server::onOperationalHalt(const itch::operational_halt& in) { return true; }
-bool datafeed_server::onAddOrder( const itch::add_order& in) 
-{ 
-    orders.try_emplace( in.get_int(itch::add_order::ORDER_REFERENCE_NUMBER), in, 
-            get_book(in.get_string(itch::add_order::STOCK)));
-    return true; 
+bool datafeed_server::onSystemEvent(const itch::system_event &in) { return true; }
+bool datafeed_server::onStockDirectory(const itch::stock_directory &in) { return true; }
+bool datafeed_server::onStockTradingAction(const itch::stock_trading_action &in) { return true; }
+bool datafeed_server::onRegShoRestriction(const itch::reg_sho_restriction &in) { return true; }
+bool datafeed_server::onMarketParticipantPosition(const itch::market_participant_position &in) { return true; }
+bool datafeed_server::onMwcpDeclineLevel(const itch::mwcp_decline_level &in) { return true; }
+bool datafeed_server::onMwcpStatus(const itch::mwcp_status &in) { return true; }
+bool datafeed_server::onIpoQuotingPeriodUpdate(const itch::ipo_quoting_period_update &in) { return true; }
+bool datafeed_server::onLuldAuctionCollar(const itch::luld_auction_collar &in) { return true; }
+bool datafeed_server::onOperationalHalt(const itch::operational_halt &in) { return true; }
+bool datafeed_server::onAddOrder(const itch::add_order &in)
+{
+    orders.try_emplace(in.get_int(itch::add_order::ORDER_REFERENCE_NUMBER), in,
+                       get_book(in.get_string(itch::add_order::STOCK)));
+    return true;
 }
-bool datafeed_server::onAddOrderWithMpid(const itch::add_order_with_mpid& in)
-{ 
-    orders.try_emplace( in.get_int(itch::add_order_with_mpid::ORDER_REFERENCE_NUMBER), in,
-            get_book(in.get_string(itch::add_order_with_mpid::STOCK)) );
-    return true; 
+bool datafeed_server::onAddOrderWithMpid(const itch::add_order_with_mpid &in)
+{
+    orders.try_emplace(in.get_int(itch::add_order_with_mpid::ORDER_REFERENCE_NUMBER), in,
+                       get_book(in.get_string(itch::add_order_with_mpid::STOCK)));
+    return true;
 }
 
 /***
  * Itch is informing us that an order has been executed
  * @param in the order details
  */
-bool datafeed_server::onOrderExecuted(const itch::order_executed& in) 
-{ 
-    auto& order = get_order( in.get_int(itch::order_executed::ORDER_REFERENCE_NUMBER) );
+bool datafeed_server::onOrderExecuted(const itch::order_executed &in)
+{
+    auto &order = get_order(in.get_int(itch::order_executed::ORDER_REFERENCE_NUMBER));
     order.onOrderExecuted(in);
     if (!order.has_remaining())
         remove_order(order);
-    return true; 
+    return true;
 }
-bool datafeed_server::onOrderExecutedWithPrice(const itch::order_executed_with_price& in)
-{ 
-    auto& order = get_order( in.get_int(itch::order_executed_with_price::ORDER_REFERENCE_NUMBER) );
+bool datafeed_server::onOrderExecutedWithPrice(const itch::order_executed_with_price &in)
+{
+    auto &order = get_order(in.get_int(itch::order_executed_with_price::ORDER_REFERENCE_NUMBER));
     order.onOrderExecutedWithPrice(in);
     if (!order.has_remaining())
         remove_order(order);
-    return true; 
+    return true;
 }
-bool datafeed_server::onOrderCancel(const itch::order_cancel& in) 
-{ 
-    auto& order = get_order( in.get_int(itch::order_cancel::ORDER_REFERENCE_NUMBER) );
+bool datafeed_server::onOrderCancel(const itch::order_cancel &in)
+{
+    auto &order = get_order(in.get_int(itch::order_cancel::ORDER_REFERENCE_NUMBER));
     order.onOrderCancel(in);
     if (!order.has_remaining())
         remove_order(order);
-    return true; 
+    return true;
 }
-bool datafeed_server::onOrderDelete(const itch::order_delete& in)
-{ 
-    auto& order = get_order( in.get_int(itch::order_delete::ORDER_REFERENCE_NUMBER) );
+bool datafeed_server::onOrderDelete(const itch::order_delete &in)
+{
+    auto &order = get_order(in.get_int(itch::order_delete::ORDER_REFERENCE_NUMBER));
     order.onOrderDelete(in);
     remove_order(order);
-    return true; 
+    return true;
 }
-bool datafeed_server::onOrderReplace(const itch::order_replace& in)
-{ 
-    auto& order = get_order( in.get_int(itch::order_replace::ORIGINAL_ORDER_REFERENCE_NUMBER) );
+bool datafeed_server::onOrderReplace(const itch::order_replace &in)
+{
+    auto &order = get_order(in.get_int(itch::order_replace::ORIGINAL_ORDER_REFERENCE_NUMBER));
     order.onOrderReplace(in); // this will zero out what is in the book
-    orders.try_emplace( in.get_int(itch::order_replace::NEW_ORDER_REFERENCE_NUMBER), in, order,
-            order.get_book() );
+    orders.try_emplace(in.get_int(itch::order_replace::NEW_ORDER_REFERENCE_NUMBER), in, order,
+                       order.get_book());
     remove_order(order);
-    return true; 
+    return true;
 }
-bool datafeed_server::onTrade(const itch::trade& in) 
-{ 
+bool datafeed_server::onTrade(const itch::trade &in)
+{
     // can be ignored for book building, but used if you want to keep statistics (i.e. volume)
-    return true; 
+    return true;
 }
-bool datafeed_server::onCrossTrade(const itch::cross_trade& in) { return true; }
-bool datafeed_server::onBrokenTrade(const itch::broken_trade& in) 
-{ 
+bool datafeed_server::onCrossTrade(const itch::cross_trade &in) { return true; }
+bool datafeed_server::onBrokenTrade(const itch::broken_trade &in)
+{
     // important for statistics, but not for building book
-    return true; 
+    return true;
 }
-bool datafeed_server::onNoii(const itch::noii& in) { return true; }
-bool datafeed_server::onRpii( const itch::rpii& in) { return true; }
+bool datafeed_server::onNoii(const itch::noii &in) { return true; }
+bool datafeed_server::onRpii(const itch::rpii &in) { return true; }
 bool datafeed_server::onDirectListingWithCapitalRaisePriceDiscovery(
-        const itch::direct_listing_with_capital_raise_price_discovery& in) { return true; }
+    const itch::direct_listing_with_capital_raise_price_discovery &in) { return true; }
 
-void datafeed_server::run() {
+void datafeed_server::run()
+{
     m_endpoint.listen(8000);
     listening = true;
     m_endpoint.start_accept();
     m_endpoint.run();
 }
 
-void datafeed_server::shutdown() {
-    if (listening) {
+void datafeed_server::shutdown()
+{
+    if (listening)
+    {
         listening = false;
         m_endpoint.stop_listening();
     }
     std::scoped_lock lock(connections_mutex);
-    for(auto& c : m_connections) {
+    for (auto &c : m_connections)
+    {
         if (c.second.get_status() != "Open")
             continue;
         websocketpp::lib::error_code ec;
         m_endpoint.close(c.second.get_hdl(), websocketpp::close::status::going_away, "", ec);
-        if (ec) {
+        if (ec)
+        {
             // handle error
         }
     }
 }
 
-LatinexBook& datafeed_server::get_book(const std::string& symbol)
+LatinexBook &datafeed_server::get_book(const std::string &symbol)
 {
     auto itr = order_books.find(symbol);
     if (itr == order_books.end())
         itr = order_books.emplace(symbol, symbol).first;
-    return  (*itr).second;
+    return (*itr).second;
 }
 
-ItchOrder& datafeed_server::get_order(uint64_t ref)
+ItchOrder &datafeed_server::get_order(uint64_t ref)
 {
     auto itr = orders.find(ref);
     if (itr == orders.end())
         throw std::invalid_argument(std::string("Order ") + std::to_string(ref) + " not found!");
     return (*itr).second;
 }
-    
-void datafeed_server::remove_order(const ItchOrder& in)
+
+void datafeed_server::remove_order(const ItchOrder &in)
 {
     orders.erase(in.get_order_reference_number());
 }
@@ -203,7 +213,7 @@ void datafeed_server::notify_risk_module_of_new_order(uint64_t order_db_key)
     riskModule.new_order(order_db_key);
 }
 
-FIX8::TEX::OrdType get_fix_order_type(const std::string& in)
+FIX8::TEX::OrdType get_fix_order_type(const std::string &in)
 {
     if (in == "LMT")
         return FIX8::TEX::OrdType_LIMIT;
@@ -216,14 +226,14 @@ FIX8::TEX::OrdType get_fix_order_type(const std::string& in)
     return FIX8::TEX::OrdType_LIMIT;
 }
 
-FIX8::TEX::Side get_fix_side(const std::string& in)
+FIX8::TEX::Side get_fix_side(const std::string &in)
 {
     if (in == "BUY")
         return FIX8::TEX::Side_BUY;
     return FIX8::TEX::Side_SELL;
 }
 
-FIX8::TEX::TimeInForce get_fix_tif( const std::string& in)
+FIX8::TEX::TimeInForce get_fix_tif(const std::string &in)
 {
     if (in == "FOK")
         return FIX8::TEX::TimeInForce_FILL_OR_KILL;
@@ -247,31 +257,17 @@ void datafeed_server::send_order(uint64_t db_key)
     // build fix object
     FIX8::TEX::NewOrderSingle msg;
     msg << new FIX8::TEX::TransactTime
-            << new FIX8::TEX::OrderQty(order->get_quantity())
-            << new FIX8::TEX::ClOrdID(std::to_string(db_key))
-            << new FIX8::TEX::Symbol( valor->get_ticker() )
-            << new FIX8::TEX::HandlInst(FIX8::TEX::HandlInst_AUTOMATED_EXECUTION_ORDER_PRIVATE_NO_BROKER_INTERVENTION);
+        << new FIX8::TEX::OrderQty(order->get_quantity())
+        << new FIX8::TEX::ClOrdID(std::to_string(db_key))
+        << new FIX8::TEX::Symbol(valor->get_ticker())
+        << new FIX8::TEX::HandlInst(FIX8::TEX::HandlInst_AUTOMATED_EXECUTION_ORDER_PRIVATE_NO_BROKER_INTERVENTION);
     if (order->get_type() == "LMT" || order->get_type() == "STP_LMT")
     {
-        msg << new FIX8::TEX::Price( order->get_limit_price() );
+        msg << new FIX8::TEX::Price(order->get_limit_price());
     }
-    msg << new FIX8::TEX::OrdType( get_fix_order_type( order->get_type() ))
-            << new FIX8::TEX::Side( get_fix_side( order->get_side() ))
-            << new FIX8::TEX::TimeInForce( get_fix_tif( order->get_tif() ));
-    // send fix object 
-    fix_client.send(&msg);
-}
-
-std::shared_ptr<datafeed_server> s;
-
-void process_signal(int signal) {
-    s->shutdown();
-}
-
-int main() {
-    signal(SIGINT, process_signal);
-    s = std::make_shared<datafeed_server>();
-    s->run();
-    std::cerr << "Server shutdown cleanly" << std::endl;
-    return 0;
+    msg << new FIX8::TEX::OrdType(get_fix_order_type(order->get_type()))
+        << new FIX8::TEX::Side(get_fix_side(order->get_side()))
+        << new FIX8::TEX::TimeInForce(get_fix_tif(order->get_tif()));
+    // send fix object
+    fix_client->send(&msg);
 }

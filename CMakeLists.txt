@@ -35,6 +35,7 @@ protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS
 )
 
 add_executable(datafeed_server 
+    main.cpp
     server.cpp 
     client_connection.cpp
     latinex_config.cpp

@@ -9,14 +9,65 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(googletest)
 
+find_package( Protobuf 1.0 REQUIRED)
+find_package( Threads )
+
+file(GLOB proto_generated
+    ../build/*.pb.cc
+)
+
 file(GLOB src
     local_book_tests.cpp
+    order_matching_tests.cpp
+    datafeed_websocket_client.cpp
     ../latinex_config.cpp
+    ../server.cpp
+    ../client_connection.cpp
+    ../risk_module.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/exchange_server.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/Myfix_classes.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/Myfix_types.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/Myfix_traits.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/server.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/client.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/helper.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/market.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/order.cpp
+    ../db/db_connection.cpp
+    ../db/inversionista_identidad.cpp
+    ../db/inversionista_watchlist.cpp
+    ../db/valor.cpp
+    ../db/emisor.cpp
+    ../db/bar.cpp
+    ../db/portfolio_entry.cpp
+    ../db/account.cpp
+    ../db/order.cpp
+    ${PROTO_HDRS}
+    ${PROTO_SRCS}
+    ${proto_generated}
 )
 
 add_executable(test_datafeed ${src} )
 
+target_include_directories( test_datafeed PRIVATE
+    ../../fix8_install/include
+    ../latinex_exchange/liquibook/src
+    ../latinex_exchange/nasdaq_itch_ouch/include
+    ../latinex_exchange/src
+    ../../websocketpp    
+    ${CMAKE_CURRENT_BINARY_DIR}/..     # protobuf generated headers
+    ../db
+)
+
 target_link_libraries( test_datafeed
     GTest::gtest
     GTest::gtest_main
+    ${ZMQ_LIB_DIR}/libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${MYSQL_LIB_DIR}/libmysqlcppconn${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${FIX8_LIB_DIR}/libfix8${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${POCO_LIB_DIR}/libPocoFoundation${CMAKE_SHARED_LIBRARY_SUFFIX}
+    ${POCO_LIB_DIR}/libPocoNet${CMAKE_SHARED_LIBRARY_SUFFIX}
+    protobuf::libprotobuf
+    Threads::Threads
 )

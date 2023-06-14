@@ -60,6 +60,8 @@ bool Order::save(std::shared_ptr<DbConnection> conn)
                 this->id = rs->getInt(1);
         }
     } catch (const sql::SQLException& e) {
+        std::cerr << "SQL Exception error code: " << e.getErrorCode()  
+                << " SQL State: " << e.getSQLStateCStr() << std::endl;
         return false;
     }
     return true;

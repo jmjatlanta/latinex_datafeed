@@ -20,7 +20,7 @@ typedef LocalBook<Price, Quantity> LatinexBook;
  */
 class datafeed_server : public ZmqItchFeedClient {
     public:
-    datafeed_server();
+    datafeed_server(const std::string& client_xml_file);
 
     ~datafeed_server();
 
@@ -102,7 +102,7 @@ class datafeed_server : public ZmqItchFeedClient {
     std::map<std::string, LatinexBook> order_books;
     // a collection of orders keyed by order reference number
     std::map<uint64_t, ItchOrder> orders;
-    ExchangeClient fix_client{"../test/myfix_client.xml", "DLD1"};
+    std::shared_ptr<ExchangeClient> fix_client;
     std::atomic<bool> listening = false;
     RiskModule riskModule{this};
 };
