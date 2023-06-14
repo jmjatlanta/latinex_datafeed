@@ -3,6 +3,7 @@ set(CMAKE_CXX_STANDARD 17)
 
 project(datafeed_server)
 
+set(LATINEX_EXCHANGE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/latinex_exchange)
 if (APPLE)
     set(MYSQL_DIR /usr/local/mysql-connector-c++-8.0.16)
     set(MYSQL_INCLUDE_DIR ${MYSQL_DIR})
@@ -11,7 +12,6 @@ if (APPLE)
 else(APPLE)
     set(ZMQ_LIB_DIR /usr/lib/x86_64-linux-gnu)
     set(MYSQL_LIB_DIR ${ZMQ_LIB_DIR})
-    set(LATINEX_EXCHANGE_DIR /home/jmjatlanta/Development/cpp/latinex_exchange)
     set(FIX8_DIR /home/jmjatlanta/Development/cpp/fix8_install)
     set(FIX8_LIB_DIR ${FIX8_DIR}/lib)
     set(POCO_DIR /home/jmjatlanta/Development/cpp/poco)
@@ -20,6 +20,7 @@ endif(APPLE)
 
 #add_subdirectory(db)
 add_subdirectory(test)
+add_subdirectory(latinex_exchange)
 
 find_package( Boost 1.62 REQUIRED)
 find_package( Protobuf 1.0 REQUIRED)
@@ -37,6 +38,7 @@ add_executable(datafeed_server
     server.cpp 
     client_connection.cpp
     latinex_config.cpp
+    risk_module.cpp
     db/db_connection.cpp
     db/inversionista_identidad.cpp
     db/inversionista_watchlist.cpp

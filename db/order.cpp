@@ -1,9 +1,9 @@
 #include "order.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id` FROM `order` ";
-std::string Order::insert_statement = "INSERT INTO `order` (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-std::string Order::update_statement = "UPDATE `order` set cl_ord_id = ?, quantity = ?, type = ?, tif = ?, remaining_qty = ?, limit_price = ?, stop_price = ?, status = ?, valor_id = ?, account_id = ? WHERE id = ?";
+std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id`, `side` FROM `order` ";
+std::string Order::insert_statement = "INSERT INTO `order` (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id`, `side`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+std::string Order::update_statement = "UPDATE `order` set cl_ord_id = ?, quantity = ?, type = ?, tif = ?, remaining_qty = ?, limit_price = ?, stop_price = ?, status = ?, valor_id = ?, account_id = ?, side = ? WHERE id = ?";
 
 Order::Order()
 { }
@@ -21,6 +21,7 @@ Order::Order(const sql::ResultSet& rs) : Order()
     status = rs.getString("status");
     valor_id = rs.getInt("valor_id");
     account_id = rs.getInt("account_id");
+    side = rs.getString("side");
 }
 
 bool Order::save(std::shared_ptr<DbConnection> conn)
@@ -45,9 +46,10 @@ bool Order::save(std::shared_ptr<DbConnection> conn)
         prepStmt->setString(8, status);
         prepStmt->setInt(9, valor_id);
         prepStmt->setInt(10, account_id);
+        prepStmt->setString(11, side);
 
         if (id != 0)
-             prepStmt->setInt(11, id);
+             prepStmt->setInt(12, id);
         DbTable::Save(prepStmt);
         is_dirty = false;
         if (id == 0)

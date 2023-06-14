@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.2)
 cmake_policy(VERSION 3.25)
-project(test)
+project(test_datafeed)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -14,9 +14,9 @@ file(GLOB src
     ../latinex_config.cpp
 )
 
-add_executable(test ${src} )
+add_executable(test_datafeed ${src} )
 
-target_link_libraries( test 
+target_link_libraries( test_datafeed
     GTest::gtest
     GTest::gtest_main
 )

@@ -4,6 +4,7 @@
 #include "local_book.h"
 #include "latinex_config.h"
 #include "exchange_client.h"
+#include "risk_module.h"
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
 
@@ -78,6 +79,19 @@ class datafeed_server : public ZmqItchFeedClient {
     
     void remove_order(const ItchOrder& in);
 
+    /***
+     * When a new order comes in, it must be approved
+     * This could be automatic, or could be a manual process
+     * @param order_db_id the primary key of the record in the order table
+     */
+    void notify_risk_module_of_new_order(uint64_t order_db_id);
+
+    /***
+     * Send an order to the exchange
+     * @param order_db_id the primary key to the record in the order table
+     */
+    void send_order(uint64_t order_db_id);
+
     private:
     typedef std::map<websocketpp::connection_hdl, client_connection, 
             std::owner_less<websocketpp::connection_hdl> > con_list;
@@ -90,4 +104,5 @@ class datafeed_server : public ZmqItchFeedClient {
     std::map<uint64_t, ItchOrder> orders;
     ExchangeClient fix_client{"../test/myfix_client.xml", "DLD1"};
     std::atomic<bool> listening = false;
+    RiskModule riskModule{this};
 };

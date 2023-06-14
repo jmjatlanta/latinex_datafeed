@@ -363,6 +363,7 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     bool res = ord.save(conn);
     debug(clazz, std::string("Order save result: ") + (res ? "true" : "false"));
     // transmit to risk module
+    datafeedServer->notify_risk_module_of_new_order(ord.get_id());
     // set new data in protobuf order
     req.set_id(ord.get_id());
     req.set_status("submitted");

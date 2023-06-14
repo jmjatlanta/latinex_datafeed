@@ -38,6 +38,8 @@ class Order : public DbTable
     bool set_valor_id(uint64_t in) { return set_value(valor_id, in); }
     uint64_t get_account_id() const { return account_id; }
     bool set_account_id(uint64_t in) { return set_value(account_id, in); }
+    std::string get_side() const { return side; }
+    bool set_side(const std::string& in) { return set_value(side, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
 
@@ -56,4 +58,5 @@ class Order : public DbTable
     std::string status = "";
     uint64_t valor_id = 0;
     uint64_t account_id = 0;
+    std::string side = "";
 };

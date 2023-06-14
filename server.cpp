@@ -9,7 +9,9 @@
 #include "client_connection.h"
 #include "exchange_client.h" // FIX exchange client
 #include "itch_order.h"
-
+#include "db/db_connection.h"
+#include "db/order.h"
+#include "db/valor.h"
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
 
@@ -193,6 +195,71 @@ ItchOrder& datafeed_server::get_order(uint64_t ref)
 void datafeed_server::remove_order(const ItchOrder& in)
 {
     orders.erase(in.get_order_reference_number());
+}
+
+void datafeed_server::notify_risk_module_of_new_order(uint64_t order_db_key)
+{
+    // TODO: Notify risk module of new order
+    riskModule.new_order(order_db_key);
+}
+
+FIX8::TEX::OrdType get_fix_order_type(const std::string& in)
+{
+    if (in == "LMT")
+        return FIX8::TEX::OrdType_LIMIT;
+    if (in == "MKT")
+        return FIX8::TEX::OrdType_MARKET;
+    if (in == "STP")
+        return FIX8::TEX::OrdType_STOP;
+    if (in == "STP_LMT")
+        return FIX8::TEX::OrdType_STOP_LIMIT;
+    return FIX8::TEX::OrdType_LIMIT;
+}
+
+FIX8::TEX::Side get_fix_side(const std::string& in)
+{
+    if (in == "BUY")
+        return FIX8::TEX::Side_BUY;
+    return FIX8::TEX::Side_SELL;
+}
+
+FIX8::TEX::TimeInForce get_fix_tif( const std::string& in)
+{
+    if (in == "FOK")
+        return FIX8::TEX::TimeInForce_FILL_OR_KILL;
+    if (in == "DAY")
+        return FIX8::TEX::TimeInForce_DAY;
+    if (in == "GTC")
+        return FIX8::TEX::TimeInForce_GOOD_TILL_CANCEL;
+    return FIX8::TEX::TimeInForce_GOOD_TILL_CANCEL;
+}
+
+void datafeed_server::send_order(uint64_t db_key)
+{
+    // gather db info
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    std::shared_ptr<Order> order = Order::select_one(db_key, conn);
+    if (order == nullptr)
+        return;
+    std::shared_ptr<Valor> valor = Valor::select_one(order->get_valor_id(), conn);
+    if (valor == nullptr)
+        return;
+    // build fix object
+    FIX8::TEX::NewOrderSingle msg;
+    msg << new FIX8::TEX::TransactTime
+            << new FIX8::TEX::OrderQty(order->get_quantity())
+            << new FIX8::TEX::ClOrdID(std::to_string(db_key))
+            << new FIX8::TEX::Symbol( valor->get_ticker() )
+            << new FIX8::TEX::HandlInst(FIX8::TEX::HandlInst_AUTOMATED_EXECUTION_ORDER_PRIVATE_NO_BROKER_INTERVENTION);
+    if (order->get_type() == "LMT" || order->get_type() == "STP_LMT")
+    {
+        msg << new FIX8::TEX::Price( order->get_limit_price() );
+    }
+    msg << new FIX8::TEX::OrdType( get_fix_order_type( order->get_type() ))
+            << new FIX8::TEX::Side( get_fix_side( order->get_side() ))
+            << new FIX8::TEX::TimeInForce( get_fix_tif( order->get_tif() ));
+    // send fix object 
+    fix_client.send(&msg);
 }
 
 std::shared_ptr<datafeed_server> s;
