@@ -32,14 +32,14 @@ class Order : public DbTable
     bool set_limit_price(uint64_t in) { return set_value(limit_price, in); }
     uint64_t get_stop_price() const { return stop_price; }
     bool set_stop_price(uint64_t in) { return set_value(stop_price, in); }
-    std::string get_status() const { return status; }
-    bool set_status(const std::string& in) { return set_value(status, in); }
     uint64_t get_valor_id() const { return valor_id; }
     bool set_valor_id(uint64_t in) { return set_value(valor_id, in); }
     uint64_t get_account_id() const { return account_id; }
     bool set_account_id(uint64_t in) { return set_value(account_id, in); }
     std::string get_side() const { return side; }
     bool set_side(const std::string& in) { return set_value(side, in); }
+    uint64_t get_order_status_id() const { return order_status_id; }
+    bool set_order_status_id(uint64_t in) { return set_value(order_status_id, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
 
@@ -55,8 +55,8 @@ class Order : public DbTable
     uint64_t remaining_qty = 0;
     uint64_t limit_price = 0;
     uint64_t stop_price = 0;
-    std::string status = "";
     uint64_t valor_id = 0;
     uint64_t account_id = 0;
     std::string side = "";
+    uint64_t order_status_id = 0;
 };

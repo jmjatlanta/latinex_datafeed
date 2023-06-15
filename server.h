@@ -3,8 +3,9 @@
 #include "zmq_itch_feed_client.h"
 #include "local_book.h"
 #include "latinex_config.h"
-#include "exchange_client.h"
+#include "fix_client.h"
 #include "risk_module.h"
+#include "logger.h"
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
 
@@ -102,7 +103,8 @@ class datafeed_server : public ZmqItchFeedClient {
     std::map<std::string, LatinexBook> order_books;
     // a collection of orders keyed by order reference number
     std::map<uint64_t, ItchOrder> orders;
-    std::shared_ptr<ExchangeClient> fix_client;
+    std::shared_ptr<FixClient> fix_client;
     std::atomic<bool> listening = false;
     RiskModule riskModule{this};
+    latinex::Logger* logger = nullptr;
 };

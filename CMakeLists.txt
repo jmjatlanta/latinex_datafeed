@@ -40,6 +40,8 @@ add_executable(datafeed_server
     client_connection.cpp
     latinex_config.cpp
     risk_module.cpp
+    fix_client.cpp
+    fix_session_client.cpp
     db/db_connection.cpp
     db/inversionista_identidad.cpp
     db/inversionista_watchlist.cpp
@@ -49,12 +51,15 @@ add_executable(datafeed_server
     db/portfolio_entry.cpp
     db/account.cpp
     db/order.cpp
+    db/order_history.cpp
+    db/order_status.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_classes.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_types.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_traits.cpp
     ${LATINEX_EXCHANGE_DIR}/src/client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/helper.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/logger.cpp
     ${PROTO_SRCS}
     ${PROTO_HDRS}
 )

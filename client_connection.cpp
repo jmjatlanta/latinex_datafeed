@@ -7,6 +7,7 @@
 #include "db/account.h"
 #include "db/portfolio_entry.h"
 #include "db/order.h"
+#include "db/order_history.h"
 #include "login.pb.h"
 #include "lists.pb.h"
 #include "subscription.pb.h"
@@ -14,6 +15,7 @@
 #include "account.pb.h"
 #include "order.pb.h"
 #include "message_type.h"
+#include "logger.h"
 
 template<typename E>
 constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
@@ -23,7 +25,7 @@ constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
 std::string clazz = "client_connection";
 
 void debug(const std::string& clazz, const std::string& msg) {
-    std::cerr << clazz << " " << msg << std::endl;
+    latinex::Logger::getInstance()->debug(clazz, msg);
 }
 
 /***
@@ -338,13 +340,22 @@ uint64_t ticker_to_id(const std::string& ticker, std::shared_ptr<DbConnection> c
     return valor->get_id();
 }
 
+std::string convert_side(latinex::datafeed::OrderSide in)
+{
+    if (in == latinex::datafeed::OrderSide::ORDER_SIDE_BUY)
+        return "BUY";
+    if (in == latinex::datafeed::OrderSide::ORDER_SIDE_SELL)
+        return "SELL";
+    return "UNSPECIFIED";
+}
+
 void client_connection::onOrderRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
     {
         debug(clazz, "onOrderRequest: Not logged in");
+        return;
     }
-    debug(clazz, "onOrderRequest: New order coming in ");
     latinex::datafeed::Order req;
     req.ParseFromString(removeFirstByte(msg->get_payload()));
     // save to db
@@ -358,10 +369,19 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     ord.set_stop_price( req.stp_price() );
     ord.set_valor_id( ticker_to_id(req.symbol(), conn));
     ord.set_account_id( req.account_id() );
-    ord.set_status("submitted");
-    debug(clazz, "About to save new order");
+    ord.set_order_status_id(11); // pending new
+    ord.set_side( convert_side( req.side() ));
     bool res = ord.save(conn);
     debug(clazz, std::string("Order save result: ") + (res ? "true" : "false"));
+    // save order history
+    if (ord.get_id() > 0)
+    {
+        Order_history ordHist;
+        ordHist.set_order_id(ord.get_id());
+        ordHist.set_order_status_id(11); // pending new
+        ordHist.set_date(Order_history::epoch_to_string(time(nullptr)));
+        ordHist.save(conn);
+    }
     // transmit to risk module
     datafeedServer->notify_risk_module_of_new_order(ord.get_id());
     // set new data in protobuf order

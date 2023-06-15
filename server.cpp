@@ -30,9 +30,11 @@ using websocketpp::lib::placeholders::_2;
 /***
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
-datafeed_server::datafeed_server(const std::string &client_xml_file) : ZmqItchFeedClient("tcp://127.0.0.1:12001")
+datafeed_server::datafeed_server(const std::string &client_xml_file) 
+        : ZmqItchFeedClient("tcp://127.0.0.1:12001"), 
+        logger(latinex::Logger::getInstance())
 {
-    fix_client = std::make_shared<ExchangeClient>(client_xml_file, "DLD1");
+    fix_client = std::make_shared<FixClient>(client_xml_file, "DLD1");
     m_endpoint.set_error_channels(websocketpp::log::elevel::all);
     m_endpoint.set_access_channels(websocketpp::log::alevel::none);
     m_endpoint.init_asio();
@@ -103,7 +105,9 @@ bool datafeed_server::onAddOrderWithMpid(const itch::add_order_with_mpid &in)
  */
 bool datafeed_server::onOrderExecuted(const itch::order_executed &in)
 {
-    auto &order = get_order(in.get_int(itch::order_executed::ORDER_REFERENCE_NUMBER));
+    uint64_t orderId = in.get_int(itch::order_executed::ORDER_REFERENCE_NUMBER);
+    logger->debug("datafeed_server", "onOrderExecuted received for order " + std::to_string(orderId));
+    auto &order = get_order(orderId);
     order.onOrderExecuted(in);
     if (!order.has_remaining())
         remove_order(order);
@@ -111,7 +115,9 @@ bool datafeed_server::onOrderExecuted(const itch::order_executed &in)
 }
 bool datafeed_server::onOrderExecutedWithPrice(const itch::order_executed_with_price &in)
 {
-    auto &order = get_order(in.get_int(itch::order_executed_with_price::ORDER_REFERENCE_NUMBER));
+    uint64_t orderId = in.get_int(itch::order_executed_with_price::ORDER_REFERENCE_NUMBER);
+    logger->debug("datafeed_server", "onOrderExecuted received for order " + std::to_string(orderId));
+    auto &order = get_order(orderId);
     order.onOrderExecutedWithPrice(in);
     if (!order.has_remaining())
         remove_order(order);
@@ -258,7 +264,8 @@ void datafeed_server::send_order(uint64_t db_key)
     FIX8::TEX::NewOrderSingle msg;
     msg << new FIX8::TEX::TransactTime
         << new FIX8::TEX::OrderQty(order->get_quantity())
-        << new FIX8::TEX::ClOrdID(std::to_string(db_key))
+        << new FIX8::TEX::ClOrdID(std::to_string(db_key)) // our database key
+        << new FIX8::TEX::SecondaryClOrdID(order->get_cl_ord_id()) // the client's assigned ID for this order
         << new FIX8::TEX::Symbol(valor->get_ticker())
         << new FIX8::TEX::HandlInst(FIX8::TEX::HandlInst_AUTOMATED_EXECUTION_ORDER_PRIVATE_NO_BROKER_INTERVENTION);
     if (order->get_type() == "LMT" || order->get_type() == "STP_LMT")

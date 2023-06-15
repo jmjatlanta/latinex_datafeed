@@ -24,6 +24,8 @@ file(GLOB src
     ../server.cpp
     ../client_connection.cpp
     ../risk_module.cpp
+    ../fix_client.cpp
+    ../fix_session_client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_server.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_classes.cpp
@@ -34,6 +36,7 @@ file(GLOB src
     ${LATINEX_EXCHANGE_DIR}/src/helper.cpp
     ${LATINEX_EXCHANGE_DIR}/src/market.cpp
     ${LATINEX_EXCHANGE_DIR}/src/order.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/logger.cpp
     ../db/db_connection.cpp
     ../db/inversionista_identidad.cpp
     ../db/inversionista_watchlist.cpp
@@ -43,6 +46,8 @@ file(GLOB src
     ../db/portfolio_entry.cpp
     ../db/account.cpp
     ../db/order.cpp
+    ../db/order_history.cpp
+    ../db/order_status.cpp
     ${PROTO_HDRS}
     ${PROTO_SRCS}
     ${proto_generated}

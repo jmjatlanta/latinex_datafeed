@@ -2,6 +2,7 @@
 #include "../latinex_exchange/src/exchange_server.h"
 #include "../server.h"
 #include "../build/order.pb.h"
+#include "../build/login.pb.h"
 #include "../message_type.h"
 #include "datafeed_websocket_client.h"
 #include <chrono>
@@ -18,6 +19,9 @@ TEST(OrderMatchingTests, newOrderSingle)
 
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
+    latinex::datafeed::LoginRequest loginRequest;
+    loginRequest.set_username("jmjatlanta@yahoo.com");
+    loginRequest.set_password("hsd18655");
     latinex::datafeed::Order ord;
     ord.set_account_id(1);
     ord.set_cl_ord_id(std::to_string(1));
@@ -25,18 +29,29 @@ TEST(OrderMatchingTests, newOrderSingle)
     ord.set_stp_price(900000);
     ord.set_quantity(100);
     ord.set_symbol("ASSA");
+    ord.set_tif(latinex::datafeed::TIF::TIF_DAY);
     ord.set_type(latinex::datafeed::OrderType::ORDER_TYPE_LMT);
     ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_BUY);
 
-    {
-        DatafeedWebsocketClient client("ws://127.0.0.1:8000");
+    std::shared_ptr<DatafeedWebsocketClient> client1 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8000");
+    std::shared_ptr<DatafeedWebsocketClient> client2 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8000");
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    client1->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
+    loginRequest.set_username("dpjatlanta@yahoo.com");
+    client2->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
 
-        std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
 
-        client.send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
+    client1->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
 
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-    }
+    ord.set_cl_ord_id(std::to_string(2));
+    ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
+    client2->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    client1 = nullptr;
+    client2 = nullptr;
 
     std::cout << "websocket client successfully shut down" << std::endl;
     datafeedServer.shutdown();

@@ -1,9 +1,9 @@
 #include "order.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id`, `side` FROM `order` ";
-std::string Order::insert_statement = "INSERT INTO `order` (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `status`, `valor_id`, `account_id`, `side`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-std::string Order::update_statement = "UPDATE `order` set cl_ord_id = ?, quantity = ?, type = ?, tif = ?, remaining_qty = ?, limit_price = ?, stop_price = ?, status = ?, valor_id = ?, account_id = ?, side = ? WHERE id = ?";
+std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id` FROM `order` ";
+std::string Order::insert_statement = "INSERT INTO `order` (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+std::string Order::update_statement = "UPDATE `order` set cl_ord_id = ?, quantity = ?, type = ?, tif = ?, remaining_qty = ?, limit_price = ?, stop_price = ?, valor_id = ?, account_id = ?, side = ?, order_status_id = ? WHERE id = ?";
 
 Order::Order()
 { }
@@ -18,10 +18,10 @@ Order::Order(const sql::ResultSet& rs) : Order()
     remaining_qty = rs.getInt("remaining_qty");
     limit_price = rs.getInt("limit_price");
     stop_price = rs.getInt("stop_price");
-    status = rs.getString("status");
     valor_id = rs.getInt("valor_id");
     account_id = rs.getInt("account_id");
     side = rs.getString("side");
+    order_status_id = rs.getInt("order_status_id");
 }
 
 bool Order::save(std::shared_ptr<DbConnection> conn)
@@ -43,10 +43,10 @@ bool Order::save(std::shared_ptr<DbConnection> conn)
         prepStmt->setInt(5, remaining_qty);
         prepStmt->setInt(6, limit_price);
         prepStmt->setInt(7, stop_price);
-        prepStmt->setString(8, status);
-        prepStmt->setInt(9, valor_id);
-        prepStmt->setInt(10, account_id);
-        prepStmt->setString(11, side);
+        prepStmt->setInt(8, valor_id);
+        prepStmt->setInt(9, account_id);
+        prepStmt->setString(10, side);
+        prepStmt->setInt(11, order_status_id);
 
         if (id != 0)
              prepStmt->setInt(12, id);
@@ -60,8 +60,6 @@ bool Order::save(std::shared_ptr<DbConnection> conn)
                 this->id = rs->getInt(1);
         }
     } catch (const sql::SQLException& e) {
-        std::cerr << "SQL Exception error code: " << e.getErrorCode()  
-                << " SQL State: " << e.getSQLStateCStr() << std::endl;
         return false;
     }
     return true;

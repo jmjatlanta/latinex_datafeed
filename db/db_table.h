@@ -6,6 +6,15 @@
 class DbTable
 {
 
+    public:
+    static std::string epoch_to_string(time_t time)
+    {
+        tm* timeResult = gmtime(&time);
+        char strResult[100];
+        strftime(&strResult[0], 99, "%F %T", timeResult);
+        return std::string(strResult);
+    }
+
     protected:
 
     template<class T>
