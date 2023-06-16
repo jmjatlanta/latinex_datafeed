@@ -1,5 +1,6 @@
 #include "fix_client.h"
 #include "fix_session_client.h"
+#include "latinex_config.h"
 #include <fix8/sessionwrapper.hpp>
 #include "db/db_connection.h"
 #include "db/order.h"
@@ -71,7 +72,7 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
 {
     // the book is adjusted by the ITCH feed. Here, we should be concerned with our
     // clients and our database
-    
+    uint64_t orderId = 0;
     // required fields
     FIX8::TEX::OrderID orderID; // exchange assigned
     msg->get(orderID);
@@ -105,13 +106,19 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
         // this should match the primary key in our database
         std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
         std::string orderIdString = secondaryOrderID.get();
-        uint64_t orderId = strtoull(orderIdString.c_str(), nullptr, 10);
+        orderId = strtoull(orderIdString.c_str(), nullptr, 10);
         std::shared_ptr<Order> dbOrd = Order::select_one(orderId, conn);
         if (dbOrd != nullptr)
         {
+            /*
+            double fp = (double)leavesQty.get();
+            dbOrd->set_remaining_qty((uint64_t)fp);
+            logger->debug("FixClient", "Setting remaining quantity to " + std::to_string(fp)
+                    + " for order " + std::to_string(orderId));
+            */
             char newStatus = ordStatus.get();
             std::shared_ptr<Order_status> dbOrdStatus = Order_status::select_one(
-                    "WHERE fix_id = '" + std::to_string(newStatus) + "'", conn);
+                    std::string("WHERE fix_id = '").append(1, newStatus) + "'", conn);
             if (dbOrdStatus != nullptr)
             {
                 uint64_t newStatus = dbOrdStatus->get_id();
@@ -124,8 +131,15 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
                     ordHistory.set_order_id(dbOrd->get_id());
                     ordHistory.set_date(Order_history::epoch_to_string(time(nullptr)));
                     ordHistory.set_order_status_id(newStatus);
+                    logger->debug("FixClient", "Adding record to order_history for order " + std::to_string(dbOrd->get_id()));
+                    ordHistory.save(conn);
                 }
             }
+            else
+            {
+                logger->error("FixClient", std::string("Unable to find order_status where fix_id = ").append(1,newStatus));
+            }
+            dbOrd->save(conn);
         }
         else
         {
@@ -139,5 +153,5 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
     if (msg->get(clOrdID))
     {
     }
-    logger->debug("FixClient", "Received execution report");
+    logger->debug("FixClient", "Received execution report for id " + std::to_string(orderId));
 }

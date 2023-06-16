@@ -1,5 +1,5 @@
 #include "../local_book.h"
-#include "../latinex_config.h"
+#include "../latinex_exchange/src/latinex_config.h"
 
 #include <gtest/gtest.h>
 #include <limits>

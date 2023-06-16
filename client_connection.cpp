@@ -363,6 +363,7 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     Order ord;
     ord.set_cl_ord_id(req.cl_ord_id());
     ord.set_quantity(req.quantity());
+    ord.set_remaining_qty(req.quantity());
     ord.set_type( convert_order_type(req.type()));
     ord.set_tif( convert_tif(req.tif()));
     ord.set_limit_price( req.lmt_price());

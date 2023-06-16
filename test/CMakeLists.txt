@@ -13,19 +13,24 @@ find_package( Protobuf 1.0 REQUIRED)
 find_package( Threads )
 
 file(GLOB proto_generated
-    ../build/*.pb.cc
+    ../build/account.pb.cc
+    ../build/lists.pb.cc
+    ../build/login.pb.cc
+    ../build/order.pb.cc
+    ../build/stock.pb.cc
+    ../build/subscription.pb.cc
 )
 
 file(GLOB src
     local_book_tests.cpp
     order_matching_tests.cpp
     datafeed_websocket_client.cpp
-    ../latinex_config.cpp
     ../server.cpp
     ../client_connection.cpp
     ../risk_module.cpp
     ../fix_client.cpp
     ../fix_session_client.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/latinex_config.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_server.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_classes.cpp
@@ -48,8 +53,6 @@ file(GLOB src
     ../db/order.cpp
     ../db/order_history.cpp
     ../db/order_status.cpp
-    ${PROTO_HDRS}
-    ${PROTO_SRCS}
     ${proto_generated}
 )
 

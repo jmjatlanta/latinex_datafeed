@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../message_type.h"
+#include "logger.h"
 #include <websocketpp/config/asio_no_tls_client.hpp>
 #include <websocketpp/client.hpp>
 #include <string>
@@ -27,7 +28,13 @@ class DatafeedWebsocketClient
     }
 
     private:
+    void on_message(client *c, websocketpp::connection_hdl hdl, message_ptr msg);
+
+    private:
     client c;
     client::connection_ptr conn;
     std::thread run_thread;
+    uint32_t connection_number = 0;
+    static uint32_t counter;
+    latinex::Logger* logger;
 };

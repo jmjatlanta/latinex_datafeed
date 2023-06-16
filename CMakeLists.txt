@@ -38,7 +38,6 @@ add_executable(datafeed_server
     main.cpp
     server.cpp 
     client_connection.cpp
-    latinex_config.cpp
     risk_module.cpp
     fix_client.cpp
     fix_session_client.cpp
@@ -53,6 +52,7 @@ add_executable(datafeed_server
     db/order.cpp
     db/order_history.cpp
     db/order_status.cpp
+    ${LATINEX_EXCHANGE_DIR}/src/latinex_config.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_classes.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_types.cpp

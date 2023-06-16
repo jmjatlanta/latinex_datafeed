@@ -116,7 +116,7 @@ bool datafeed_server::onOrderExecuted(const itch::order_executed &in)
 bool datafeed_server::onOrderExecutedWithPrice(const itch::order_executed_with_price &in)
 {
     uint64_t orderId = in.get_int(itch::order_executed_with_price::ORDER_REFERENCE_NUMBER);
-    logger->debug("datafeed_server", "onOrderExecuted received for order " + std::to_string(orderId));
+    logger->debug("datafeed_server", "onOrderExecutedWithPrice received for order " + std::to_string(orderId));
     auto &order = get_order(orderId);
     order.onOrderExecutedWithPrice(in);
     if (!order.has_remaining())

@@ -9,17 +9,22 @@ using websocketpp::lib::bind;
 using websocketpp::lib::placeholders::_1;
 using websocketpp::lib::placeholders::_2;
 
-void on_message(client *c, websocketpp::connection_hdl hdl, message_ptr msg)
+uint32_t DatafeedWebsocketClient::counter = 0;
+
+void DatafeedWebsocketClient::on_message(client *c, websocketpp::connection_hdl hdl, message_ptr msg)
 {
-    std::cout << "on_message called with hdl " << hdl.lock().get() << std::endl;
+    logger->debug("DatafeedWebsocketClient", "on_message called on connection " + std::to_string(connection_number) 
+            + " with message type " + std::to_string((int)msg->get_payload()[0]));
 }
 
 DatafeedWebsocketClient::DatafeedWebsocketClient(const std::string &url)
+        : logger(latinex::Logger::getInstance())
 {
-    c.set_access_channels(websocketpp::log::alevel::all);
+    this->connection_number = ++counter;
+    c.set_access_channels(websocketpp::log::alevel::none);
     c.clear_access_channels(websocketpp::log::alevel::frame_payload);
     c.init_asio();
-    c.set_message_handler(bind(&on_message, &c, ::_1, ::_2));
+    c.set_message_handler(bind(&DatafeedWebsocketClient::on_message, this, &c, ::_1, ::_2));
     websocketpp::lib::error_code ec;
     conn = c.get_connection(url, ec);
     if (ec) {
