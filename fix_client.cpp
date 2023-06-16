@@ -110,12 +110,10 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
         std::shared_ptr<Order> dbOrd = Order::select_one(orderId, conn);
         if (dbOrd != nullptr)
         {
-            /*
             double fp = (double)leavesQty.get();
             dbOrd->set_remaining_qty((uint64_t)fp);
             logger->debug("FixClient", "Setting remaining quantity to " + std::to_string(fp)
                     + " for order " + std::to_string(orderId));
-            */
             char newStatus = ordStatus.get();
             std::shared_ptr<Order_status> dbOrdStatus = Order_status::select_one(
                     std::string("WHERE fix_id = '").append(1, newStatus) + "'", conn);
