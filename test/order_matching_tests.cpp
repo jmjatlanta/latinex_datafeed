@@ -48,6 +48,7 @@ TEST(OrderMatchingTests, newOrderSingle)
     ord.set_cl_ord_id(std::to_string(2));
     ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
     ord.set_quantity(50);
+    ord.set_account_id(2);
     client2->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
     std::this_thread::sleep_for(std::chrono::seconds(1));
 

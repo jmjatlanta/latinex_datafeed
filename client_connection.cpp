@@ -8,6 +8,7 @@
 #include "db/portfolio_entry.h"
 #include "db/order.h"
 #include "db/order_history.h"
+#include "db/order_status.h"
 #include "login.pb.h"
 #include "lists.pb.h"
 #include "subscription.pb.h"
@@ -182,6 +183,11 @@ std::shared_ptr<T> select_one(const std::string& whereClause, std::shared_ptr<Db
     return nullptr;
 }
 
+/***
+ * The websocket client is requesting a subscription to data
+ * @param s the server
+ * @param msg the request
+ */
 void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
@@ -191,15 +197,15 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
     }
     latinex::datafeed::SubscriptionRequest sub_req;
     sub_req.ParseFromString(removeFirstByte(msg->get_payload()));
-    std::string symbol = sub_req.symbol();
-    // get the right book
-    LatinexBook& book = datafeedServer->get_book(symbol);
     // subscribe to the right stuff
     latinex::datafeed::SubscriptionType type = sub_req.type();
     switch (type)
     {
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_TICK:
         {
+            // get the right book
+            std::string symbol = sub_req.symbol();
+            LatinexBook& book = datafeedServer->get_book(symbol);
             book.add_tick_listener(this);
             latinex::datafeed::SubscriptionResponse sub_resp;
             sub_resp.set_id(sub_req.id());
@@ -210,6 +216,9 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
         }
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_BAR:
         {
+            // get the right book
+            std::string symbol = sub_req.symbol();
+            LatinexBook& book = datafeedServer->get_book(symbol);
             // send all the past bars
             std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
             std::shared_ptr<Valor> valor = select_one<Valor>("WHERE ticker = '" + symbol + "'", conn);
@@ -247,6 +256,18 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
             sub_resp.set_key(symbol);
             sub_resp.set_result(true);
             s->send(get_hdl(), serialize(sub_resp, to_underlying(MessageType::SUBSCRIPTION)), msg->get_opcode());
+            break;
+        }
+        case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_ORDER:
+        {
+            uint64_t orderId = sub_req.order_id();
+            datafeedServer->subscribe_to_order_updates(this, orderId);
+            break;
+        }
+        case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_ACCOUNT:
+        {
+            uint64_t accountId = sub_req.account_id();
+            datafeedServer->subscribe_to_account_updates(this, accountId);
             break;
         }
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_BBO:
@@ -349,6 +370,11 @@ std::string convert_side(latinex::datafeed::OrderSide in)
     return "UNSPECIFIED";
 }
 
+/***
+ * Requesting that a new order be placed
+ * @param s the server
+ * @param msg the order information
+ */
 void client_connection::onOrderRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
@@ -392,6 +418,29 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     s->send(get_hdl(), serialize(req, to_underlying(MessageType::INDIVIDUAL_ORDER)), websocketpp::frame::opcode::binary);
 }
 
+latinex::datafeed::Account build_account(std::shared_ptr<Account> dbAcct, std::shared_ptr<DbConnection> conn,
+        latinex::datafeed::Account& out)
+{
+    out.set_id(dbAcct->get_id());
+    out.set_desc(dbAcct->get_desc());
+    out.set_balance(dbAcct->get_balance());
+    out.set_available_balance(dbAcct->get_available_balance());
+    // add portfolio entries
+    std::string where = "WHERE account_id = " + std::to_string(dbAcct->get_id());
+    std::vector<std::shared_ptr<Portfolio_entry> > dbEntries = Portfolio_entry::select_multiple(where, conn);
+    for(auto pe : dbEntries)
+    {
+        auto valor = Valor::select_one(pe->get_valor_id(), conn);
+        latinex::datafeed::PortfolioEntry e;
+        e.set_id(pe->get_id());
+        auto ptr = out.add_entries();
+        ptr->set_id(pe->get_id());
+        ptr->set_quantity(pe->get_quantity());
+        ptr->set_symbol(valor->get_ticker());
+    }
+    return out;
+}
+
 void client_connection::onAccountRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
@@ -410,24 +459,78 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
     {
         // add account to response
         auto protoAccount = resp.add_accounts();
-        protoAccount->set_id(dbAcct->get_id());
-        protoAccount->set_desc(dbAcct->get_desc());
-        protoAccount->set_balance(dbAcct->get_balance());
-        protoAccount->set_available_balance(dbAcct->get_available_balance());
-        // add portfolio entries
-        where = "WHERE account_id = " + std::to_string(dbAcct->get_id());
-        std::vector<std::shared_ptr<Portfolio_entry> > dbEntries = Portfolio_entry::select_multiple(where, conn);
-        for(auto pe : dbEntries)
-        {
-            auto valor = Valor::select_one(pe->get_valor_id(), conn);
-            latinex::datafeed::PortfolioEntry e;
-            e.set_id(pe->get_id());
-            auto ptr = protoAccount->add_entries();
-            ptr->set_id(pe->get_id());
-            ptr->set_quantity(pe->get_quantity());
-            ptr->set_symbol(valor->get_ticker());
-        }
+        build_account(dbAcct, conn, *protoAccount);
     }
     resp.set_id(req.id());
     srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::ACCOUNT)), websocketpp::frame::opcode::binary);
+}
+
+std::string to_status_string(uint64_t record_id, std::shared_ptr<DbConnection> conn)
+{
+    std::shared_ptr<Order_status> s = Order_status::select_one(record_id, conn);
+    if (s != nullptr)
+        return s->get_description();
+    return "UNSPECIFIED";
+}
+
+std::string to_symbol(uint64_t record_id, std::shared_ptr<DbConnection> conn)
+{
+    std::shared_ptr<Valor> v = Valor::select_one(record_id, conn);
+    if (v != nullptr)
+        return v->get_ticker();
+    return "";
+}
+
+latinex::datafeed::TIF get_tif(const std::string& in)
+{
+    if (in == "GTC")
+        return latinex::datafeed::TIF::TIF_GTC;
+    if (in == "DAY")
+        return latinex::datafeed::TIF::TIF_DAY;
+    if (in == "FOK")
+        return latinex::datafeed::TIF::TIF_FOK;
+    return latinex::datafeed::TIF::TIF_UNSPECIFIED;
+}
+
+latinex::datafeed::OrderType get_order_type(const std::string& in)
+{
+    if (in == "LMT")
+        return latinex::datafeed::OrderType::ORDER_TYPE_LMT;
+    if (in == "MKT")
+        return latinex::datafeed::OrderType::ORDER_TYPE_MKT;
+    if (in == "STP")
+        return latinex::datafeed::OrderType::ORDER_TYPE_STP;
+    if (in == "STP_LMT")
+        return latinex::datafeed::OrderType::ORDER_TYPE_STP_LMT;
+    return latinex::datafeed::OrderType::ORDER_TYPE_UNSPECIFIED;
+}
+/***
+ * we should notify the remote Websocket client of an update to an order
+ * @param order the order
+ */
+void client_connection::onOrderUpdate(std::shared_ptr<Order> dbOrder)
+{
+    latinex::datafeed::Order protoOrder;
+    protoOrder.set_account_id(dbOrder->get_account_id());
+    protoOrder.set_cl_ord_id(dbOrder->get_cl_ord_id());
+    protoOrder.set_id(dbOrder->get_id());
+    protoOrder.set_lmt_price(dbOrder->get_limit_price());
+    protoOrder.set_quantity(dbOrder->get_quantity());
+    protoOrder.set_remaining_qty(dbOrder->get_remaining_qty());
+    protoOrder.set_side( dbOrder->get_side() == "BUY" ? latinex::datafeed::OrderSide::ORDER_SIDE_BUY : latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    protoOrder.set_status( to_status_string(dbOrder->get_order_status_id(), conn) );
+    protoOrder.set_stp_price(dbOrder->get_stop_price());
+    protoOrder.set_symbol(to_symbol(dbOrder->get_valor_id(), conn));
+    protoOrder.set_tif( get_tif(dbOrder->get_tif()) );
+    protoOrder.set_type( get_order_type(dbOrder->get_type()));
+    srv->send(get_hdl(), serialize(protoOrder, MessageType::INDIVIDUAL_ORDER), websocketpp::frame::opcode::BINARY);
+}
+
+void client_connection::onAccountUpdate(std::shared_ptr<Account> dbAccount)
+{
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    latinex::datafeed::Account protoAccount;
+    build_account(dbAccount, conn, protoAccount);
+    srv->send(get_hdl(), serialize(protoAccount, MessageType::ACCOUNT), websocketpp::frame::opcode::BINARY);
 }

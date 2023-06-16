@@ -1,7 +1,9 @@
 #pragma once
 
 #include "server.h"
-
+#include "db/order.h"
+#include "order_listener.h"
+#include "account_listener.h"
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
 
@@ -14,9 +16,13 @@
 typedef websocketpp::server<websocketpp::config::asio> server;
 
 /***
- * provide metadata and functionality around a connection handle
+ * provide metadata and functionality around a Websocket connection handle
  */
-class client_connection : public TickListener<Price> {
+class client_connection 
+        : public TickListener<Price>, 
+        public OrderListener,
+        public AccountListener
+{
 
     public:
 
@@ -60,6 +66,17 @@ class client_connection : public TickListener<Price> {
      * Implementation of the TickListener<uint32_t> interface
      */
     virtual void on_tick(const std::string& ticker, Price price) override;
+
+    /***
+     * Implementation of the OrderListener interface
+     */
+
+    virtual void onOrderUpdate(std::shared_ptr<Order> ord) override;
+
+    /***
+     * Implementation of the AccountListener interface
+     */
+    virtual void onAccountUpdate(std::shared_ptr<Account> dbAcct) override;
 
     private:
     websocketpp::connection_hdl m_hdl;

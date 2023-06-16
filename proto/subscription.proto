@@ -12,15 +12,19 @@ enum SubscriptionType {
     SUBSCRIPTION_TYPE_TICK = 2; /* Each tick */
     SUBSCRIPTION_TYPE_LEVEL2 = 3; /* Level II */
     SUBSCRIPTION_TYPE_BAR = 4; /* Historical bar data */
+    SUBSCRIPTION_TYPE_ORDER = 5; /* Order updates */
+    SUBSCRIPTION_TYPE_ACCOUNT = 6; /* Account updates */
 }
 
 message SubscriptionRequest {
     SubscriptionType type = 1;
     uint32 id = 2; /* Unique to session */
     string symbol = 3;
-    string start_date = 4;
-    string end_date = 5; /* if included, sends response but without subscription */
-    string bar_length = 6; /* [Digit]_[Span] i.e. 5_MIN 
+    uint64 order_id = 4; /* for order updates */
+    uint64 account_id = 5; /* for account updates */
+    string start_date = 6;
+    string end_date = 7; /* if included, sends response but without subscription */
+    string bar_length = 8; /* [Digit]_[Span] i.e. 5_MIN 
                                         valid spans: SEC, MIN, HOUR, DAY, WEEK, MON */
 }
 

@@ -1,7 +1,11 @@
 #pragma once
 #include "logger.h"
+#include "order_listener.h"
+#include "account_listener.h"
+#include "db/account.h"
 #include <string>
 #include <thread>
+#include <memory>
 #include <fix8/f8includes.hpp>
 #include "Myfix_types.hpp"
 #include "Myfix_router.hpp"
@@ -27,11 +31,26 @@ class FixClient : public FIX8::ReliableClientSession<FixSessionClient>
 
     void handle_execution_report(const FIX8::TEX::ExecutionReport* msg);
 
+    void add_order_listener(uint64_t order_id, OrderListener* listener);
+
+    void add_account_listener(uint64_t account_id, AccountListener* listener);
+
     private:
     void run();
+    /***
+     * Update account information because of a change in the order
+     * @param dbOrd the order record from the database
+     * @param conn the database connection
+     * @param qty_delta the change in the quantity
+     * @param balance_delta the change to the account balance
+     */
+    void update_account(std::shared_ptr<Order> dbOrd, std::shared_ptr<DbConnection> conn, 
+            int64_t qty_delta, int64_t price_delta);
 
     private:
     bool shutting_down = false;
     std::thread message_thread;
+    std::map<uint64_t, std::vector<OrderListener*> > order_listeners;
+    std::map<uint64_t, std::vector<AccountListener*> > account_listeners;
     latinex::Logger* logger;
 };

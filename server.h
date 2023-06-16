@@ -92,6 +92,14 @@ class datafeed_server : public ZmqItchFeedClient {
      * @param order_db_id the primary key to the record in the order table
      */
     void send_order(uint64_t order_db_id);
+    /***
+     * websocket client wants to receive updates (FIX) on a particular order
+     * @param client the client
+     * @param order_id the order table's primary key
+     */
+    void subscribe_to_order_updates(OrderListener* client, uint64_t order_id);
+
+    void subscribe_to_account_updates(AccountListener* client, uint64_t account_id);
 
     private:
     typedef std::map<websocketpp::connection_hdl, client_connection, 

@@ -6,6 +6,7 @@
 #include "db/order.h"
 #include "db/order_history.h"
 #include "db/order_status.h"
+#include "db/portfolio_entry.h"
 
 FixClient::FixClient(const std::string& xml_filename, const std::string& dld_name)
         : FIX8::ReliableClientSession<FixSessionClient>( FIX8::TEX::ctx(), xml_filename, dld_name),
@@ -63,6 +64,18 @@ bool FixClient::send(FIX8::Message* msg)
     return false;
 }
 
+void FixClient::add_order_listener(uint64_t orderId, OrderListener* listener)
+{
+    std::vector<OrderListener*>& list = order_listeners[orderId];
+    list.push_back(listener);
+}
+
+void FixClient::add_account_listener(uint64_t accountId, AccountListener* listener)
+{
+    std::vector<AccountListener*>& list = account_listeners[accountId];
+    list.push_back(listener);
+}
+
 /****
  * We received an execution report from the server. We should do the right thing.
  * NOTE: This comes from the router. We should streamline this somewhere else.
@@ -88,10 +101,6 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
     */
     FIX8::TEX::OrdStatus ordStatus; 
     msg->get(ordStatus);
-    /*
-    FIX8::TEX::Instrument instrument;
-    msg->get(instrument);
-    */
     FIX8::TEX::Side side;
     msg->get(side);
     FIX8::TEX::LeavesQty leavesQty;
@@ -111,8 +120,16 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
         if (dbOrd != nullptr)
         {
             double fp = (double)leavesQty.get();
+            int64_t qty_delta = dbOrd->get_remaining_qty() - fp;
+            int64_t balance_delta = 0;
+            if (side.get() == '2') // 1 == buy, 2 == sell
+            {
+                qty_delta *= -1;
+                balance_delta *= -1;
+            }
             dbOrd->set_remaining_qty((uint64_t)fp);
-            logger->debug("FixClient", "Setting remaining quantity to " + std::to_string(fp)
+            logger->debug("FixClient", 
+                    "Setting remaining quantity to " + std::to_string(fp)
                     + " for order " + std::to_string(orderId));
             char newStatus = ordStatus.get();
             std::shared_ptr<Order_status> dbOrdStatus = Order_status::select_one(
@@ -138,6 +155,10 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
                 logger->error("FixClient", std::string("Unable to find order_status where fix_id = ").append(1,newStatus));
             }
             dbOrd->save(conn);
+            std::vector<OrderListener*> listeners = order_listeners[dbOrd->get_id()];
+            for(auto* l : listeners)
+                l->onOrderUpdate(dbOrd);
+            update_account(dbOrd, conn, qty_delta, balance_delta);
         }
         else
         {
@@ -152,4 +173,38 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
     {
     }
     logger->debug("FixClient", "Received execution report for id " + std::to_string(orderId));
+}
+
+void FixClient::update_account(std::shared_ptr<Order> dbOrd, std::shared_ptr<DbConnection> conn, 
+        int64_t qty_delta, int64_t balance_delta)
+{
+    std::shared_ptr<Account> acct = Account::select_one(dbOrd->get_account_id(), conn);
+    if (acct == nullptr)
+    {
+        logger->error("FixClient", "Unable to find account id " + std::to_string(dbOrd->get_account_id())
+                + " for order " + std::to_string(dbOrd->get_id()));
+    }   
+    else
+    {
+        acct->set_balance( acct->get_balance() + balance_delta);
+        acct->set_available_balance( acct->get_available_balance() + balance_delta);
+        // attempt to get the stock. If not found, add it.
+        std::shared_ptr<Portfolio_entry> pe = Portfolio_entry::select_one(std::string("WHERE valor_id = ")
+                + std::to_string(dbOrd->get_valor_id()) + " AND account_id = " 
+                + std::to_string(dbOrd->get_account_id()), conn);
+        if (pe == nullptr)
+        {
+            pe = std::make_shared<Portfolio_entry>();
+            pe->set_account_id(acct->get_id());
+            pe->set_valor_id(dbOrd->get_valor_id());
+        }   
+        pe->set_net_price( pe->get_net_price() + balance_delta);
+        pe->set_total_price( pe->get_total_price() + balance_delta);
+        pe->set_quantity( pe->get_quantity() + qty_delta);
+        pe->save(conn);
+        acct->save(conn);
+        std::vector<AccountListener*> list = account_listeners[acct->get_id()];
+        for(auto* l : list)
+            l->onAccountUpdate(acct);
+    }
 }
