@@ -99,6 +99,8 @@
 	<client_group name="client_Group0">
 		<client name="Goldsteins" target_comp_id="DLD_TEX" ip="192.168.0.37" active="false"/>
 		<client name="Goldsteins" target_comp_id="DLD_TEX" ip="127.0.0.1" />
+        <client name="jmjatlanta" target_comp_id="DLD_TEX2" ip="127.0.0.1" />
+
 	</client_group>
 
 </fix8>
