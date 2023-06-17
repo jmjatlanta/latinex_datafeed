@@ -21,28 +21,23 @@ bool Order_status::save(std::shared_ptr<DbConnection> conn)
         return true;
 
     std::shared_ptr<sql::PreparedStatement> prepStmt = nullptr;
-    try
-    {
-        if (id == 0)
-            prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(insert_statement));
-        else
-            prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
-        prepStmt->setString(1, fix_id);
-        prepStmt->setString(2, description);
+    if (id == 0)
+        prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(insert_statement));
+    else
+        prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
+    prepStmt->setString(1, fix_id);
+    prepStmt->setString(2, description);
 
-        if (id != 0)
-             prepStmt->setInt(3, id);
-        DbTable::Save(prepStmt);
-        is_dirty = false;
-        if (id == 0)
-        {
-            std::shared_ptr<sql::Statement> ids(conn->createStatement());
-            std::shared_ptr<sql::ResultSet> rs(ids->executeQuery("SELECT LAST_INSERT_ID()"));
-            if (rs->next())
-                this->id = rs->getInt(1);
-        }
-    } catch (const sql::SQLException& e) {
-        return false;
+    if (id != 0)
+         prepStmt->setInt(3, id);
+    DbTable::Save(prepStmt);
+    is_dirty = false;
+    if (id == 0)
+    {
+        std::shared_ptr<sql::Statement> ids(conn->createStatement());
+        std::shared_ptr<sql::ResultSet> rs(ids->executeQuery("SELECT LAST_INSERT_ID()"));
+        if (rs->next())
+            this->id = rs->getInt(1);
     }
     return true;
 }

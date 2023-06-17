@@ -25,10 +25,6 @@ constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
 
 std::string clazz = "client_connection";
 
-void debug(const std::string& clazz, const std::string& msg) {
-    latinex::Logger::getInstance()->debug(clazz, msg);
-}
-
 /***
  * The client setnt us something
  * @param s the server
@@ -110,7 +106,7 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
     {
-        debug(clazz, "onListRequest: not logged in");
+        logger->debug(clazz, "onListRequest: not logged in");
         return;
     }
     // get the appropriate list (Portfolio or Watchlist)
@@ -136,7 +132,7 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
 {
     if (!logged_in)
     {
-        debug(clazz, "onOrderRequest: Not logged in");
+        logger->debug(clazz, "onOrderRequest: Not logged in");
         return;
     }
     latinex::datafeed::ActiveOrdersRequest req;
@@ -192,7 +188,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
 {
     if (!logged_in)
     {
-        debug(clazz, "onSubscriptionRequest: Not logged in");
+        logger->debug(clazz, "onSubscriptionRequest: Not logged in");
         return;
     }
     latinex::datafeed::SubscriptionRequest sub_req;
@@ -292,7 +288,7 @@ void client_connection::onStockRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
     {
-        debug(clazz, "onStockRequest: Not logged in");
+        logger->debug(clazz, "onStockRequest: Not logged in");
         return;
     }
     latinex::datafeed::StockRequest req;
@@ -379,7 +375,7 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
     {
-        debug(clazz, "onOrderRequest: Not logged in");
+        logger->debug(clazz, "onOrderRequest: Not logged in");
         return;
     }
     latinex::datafeed::Order req;
@@ -398,8 +394,12 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     ord.set_account_id( req.account_id() );
     ord.set_order_status_id(11); // pending new
     ord.set_side( convert_side( req.side() ));
-    bool res = ord.save(conn);
-    debug(clazz, std::string("Order save result: ") + (res ? "true" : "false"));
+    try {
+        ord.save(conn);
+    } catch (sql::SQLException sqe) {
+        logger->error(clazz, "onOrderRequest Order save failed with error code " + std::to_string(sqe.getErrorCode())
+                + " and SQL State: " + sqe.getSQLStateCStr());
+    }
     // save order history
     if (ord.get_id() > 0)
     {
@@ -407,7 +407,12 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
         ordHist.set_order_id(ord.get_id());
         ordHist.set_order_status_id(11); // pending new
         ordHist.set_date(Order_history::epoch_to_string(time(nullptr)));
-        ordHist.save(conn);
+        try {
+            ordHist.save(conn);
+        } catch (sql::SQLException sqe) {
+            logger->error(clazz, "onOrderRequest order_history failed with error code " + std::to_string(sqe.getErrorCode())
+                    + " and SQL State: " + sqe.getSQLStateCStr());
+        }
     }
     // transmit to risk module
     datafeedServer->notify_risk_module_of_new_order(ord.get_id());
@@ -445,7 +450,7 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
     {
-        debug(clazz, "onAccountRequest: Not logged in");
+        logger->debug(clazz, "onAccountRequest: Not logged in");
         return;
     }
     latinex::datafeed::AccountRequest req;

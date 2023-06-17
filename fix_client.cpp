@@ -147,14 +147,24 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
                     ordHistory.set_date(Order_history::epoch_to_string(time(nullptr)));
                     ordHistory.set_order_status_id(newStatus);
                     logger->debug("FixClient", "Adding record to order_history for order " + std::to_string(dbOrd->get_id()));
-                    ordHistory.save(conn);
+                    try {
+                        ordHistory.save(conn);
+                    } catch (sql::SQLException sqe) {
+                        logger->error("FixClient", "handle_execution_report: unable to save order history. Error code: "
+                                + std::to_string(sqe.getErrorCode()) + " and SQL State: " + sqe.getSQLStateCStr());
+                    }
                 }
             }
             else
             {
                 logger->error("FixClient", std::string("Unable to find order_status where fix_id = ").append(1,newStatus));
             }
-            dbOrd->save(conn);
+            try {
+                dbOrd->save(conn);
+            } catch (sql::SQLException sqe) {
+                logger->error("FixClient", "handle_execution_report: unable to save order. Error code: "
+                        + std::to_string(sqe.getErrorCode()) + " and SQL State: " + sqe.getSQLStateCStr());
+            }
             std::vector<OrderListener*> listeners = order_listeners[dbOrd->get_id()];
             for(auto* l : listeners)
                 l->onOrderUpdate(dbOrd);
@@ -201,8 +211,15 @@ void FixClient::update_account(std::shared_ptr<Order> dbOrd, std::shared_ptr<DbC
         pe->set_net_price( pe->get_net_price() + balance_delta);
         pe->set_total_price( pe->get_total_price() + balance_delta);
         pe->set_quantity( pe->get_quantity() + qty_delta);
-        pe->save(conn);
-        acct->save(conn);
+        try
+        {
+            pe->save(conn);
+            acct->save(conn);
+        } catch (sql::SQLException sqe)
+        {
+            logger->error("FixClient", "SQL Exception with error code " + std::to_string(sqe.getErrorCode())
+                    + " and SQL State: " + sqe.getSQLStateCStr());
+        }
         std::vector<AccountListener*> list = account_listeners[acct->get_id()];
         for(auto* l : list)
             l->onAccountUpdate(acct);

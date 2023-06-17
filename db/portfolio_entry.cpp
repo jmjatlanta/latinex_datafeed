@@ -24,33 +24,26 @@ bool Portfolio_entry::save(std::shared_ptr<DbConnection> conn)
         return true;
 
     std::shared_ptr<sql::PreparedStatement> prepStmt = nullptr;
-    try
-    {
-        if (id == 0)
-            prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(insert_statement));
-        else
-            prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
-        prepStmt->setInt(1, quantity);
-        prepStmt->setInt(2, valor_id);
-        prepStmt->setInt(3, account_id);
-        prepStmt->setInt(4, total_price);
-        prepStmt->setInt(5, net_price);
+    if (id == 0)
+        prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(insert_statement));
+    else
+        prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
+    prepStmt->setInt(1, quantity);
+    prepStmt->setInt(2, valor_id);
+    prepStmt->setInt(3, account_id);
+    prepStmt->setInt(4, total_price);
+    prepStmt->setInt(5, net_price);
 
-        if (id != 0)
-             prepStmt->setInt(6, id);
-        DbTable::Save(prepStmt);
-        is_dirty = false;
-        if (id == 0)
-        {
-            std::shared_ptr<sql::Statement> ids(conn->createStatement());
-            std::shared_ptr<sql::ResultSet> rs(ids->executeQuery("SELECT LAST_INSERT_ID()"));
-            if (rs->next())
-                this->id = rs->getInt(1);
-        }
-    } catch (const sql::SQLException& e) {
-        std::cout << "Portfolio_entry SQLException: Error code: " << e.getErrorCode()
-                << " SQL Code: " << e.getSQLStateCStr() << std::endl;
-        return false;
+    if (id != 0)
+         prepStmt->setInt(6, id);
+    DbTable::Save(prepStmt);
+    is_dirty = false;
+    if (id == 0)
+    {
+        std::shared_ptr<sql::Statement> ids(conn->createStatement());
+        std::shared_ptr<sql::ResultSet> rs(ids->executeQuery("SELECT LAST_INSERT_ID()"));
+        if (rs->next())
+            this->id = rs->getInt(1);
     }
     return true;
 }

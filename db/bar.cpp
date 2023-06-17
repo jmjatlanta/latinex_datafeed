@@ -1,9 +1,9 @@
 #include "bar.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Bar::select_statement = "SELECT `id`, `start`, `open`, `high`, `low`, `close`, `volume`, `valor_id`, `bar_length_id` FROM bar ";
-std::string Bar::insert_statement = "INSERT INTO bar (`start`, `open`, `high`, `low`, `close`, `volume`, `valor_id`, `bar_length_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-std::string Bar::update_statement = "UPDATE bar set start = ?, open = ?, high = ?, low = ?, close = ?, volume = ?, valor_id = ?, bar_length_id = ? WHERE id = ?";
+std::string Bar::select_statement = "SELECT `id`, `start`, `open`, `high`, `low`, `close`, `volume`, `valor_id`, `bar_length_id` FROM `bar` ";
+std::string Bar::insert_statement = "INSERT INTO `bar` (`start`, `open`, `high`, `low`, `close`, `volume`, `valor_id`, `bar_length_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+std::string Bar::update_statement = "UPDATE `bar` set start = ?, open = ?, high = ?, low = ?, close = ?, volume = ?, valor_id = ?, bar_length_id = ? WHERE id = ?";
 
 Bar::Bar()
 { }
@@ -27,33 +27,29 @@ bool Bar::save(std::shared_ptr<DbConnection> conn)
         return true;
 
     std::shared_ptr<sql::PreparedStatement> prepStmt = nullptr;
-    try
-    {
-        if (id == 0)
-            prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(insert_statement));
-        else
-            prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
-        prepStmt->setString(1, start);
-        prepStmt->setDouble(2, open);
-        prepStmt->setDouble(3, high);
-        prepStmt->setDouble(4, low);
-        prepStmt->setDouble(5, close);
-        prepStmt->setInt(6, volume);
-        prepStmt->setInt(7, valor_id);
-        prepStmt->setInt(8, bar_length_id);
+    if (id == 0)
+        prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(insert_statement));
+    else
+        prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
+    prepStmt->setString(1, start);
+    prepStmt->setDouble(2, open);
+    prepStmt->setDouble(3, high);
+    prepStmt->setDouble(4, low);
+    prepStmt->setDouble(5, close);
+    prepStmt->setInt(6, volume);
+    prepStmt->setInt(7, valor_id);
+    prepStmt->setInt(8, bar_length_id);
 
-        if (id != 0)
-             prepStmt->setInt(9, id);
-        is_dirty = false;
-        if (id == 0)
-        {
-            std::shared_ptr<sql::Statement> ids(conn->createStatement());
-            std::shared_ptr<sql::ResultSet> rs(ids->executeQuery("SELECT LAST_INSERT_ID()"));
-            if (rs->next())
-                this->id = rs->getInt(1);
-        }
-    } catch (const sql::SQLException& e) {
-        return false;
+    if (id != 0)
+         prepStmt->setInt(9, id);
+    DbTable::Save(prepStmt);
+    is_dirty = false;
+    if (id == 0)
+    {
+        std::shared_ptr<sql::Statement> ids(conn->createStatement());
+        std::shared_ptr<sql::ResultSet> rs(ids->executeQuery("SELECT LAST_INSERT_ID()"));
+        if (rs->next())
+            this->id = rs->getInt(1);
     }
     return true;
 }
@@ -72,6 +68,16 @@ std::vector<std::shared_ptr<Bar> > Bar::select_multiple(const std::string& where
 std::shared_ptr<Bar> Bar::select_one(uint64_t key, std::shared_ptr<DbConnection> conn)
 {
     std::string sql = select_statement + std::string("WHERE id = ") + std::to_string(key);
+    std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
+    std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
+    if (rs->next())
+        return std::make_shared<Bar>(*rs);
+    return nullptr;
+}
+
+std::shared_ptr<Bar> Bar::select_one(const std::string& where, std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = select_statement + where;
     std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
     std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
     if (rs->next())

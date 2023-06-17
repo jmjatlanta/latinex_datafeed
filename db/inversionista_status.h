@@ -25,6 +25,7 @@ class Inversionista_status : public DbTable
 
     static std::vector<std::shared_ptr<Inversionista_status> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Inversionista_status> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);
+    static std::shared_ptr<Inversionista_status> select_one(const std::string& where, std::shared_ptr<DbConnection> conn);
 
     private:
     uint64_t id = 0;
