@@ -20,6 +20,7 @@ typedef LocalBook<Price, Quantity> LatinexBook;
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
 class datafeed_server : public ZmqItchFeedClient {
+
     public:
     datafeed_server(const std::string& client_xml_file);
 
@@ -117,4 +118,10 @@ class datafeed_server : public ZmqItchFeedClient {
     std::atomic<bool> listening = false;
     RiskModule riskModule{this};
     latinex::Logger* logger = nullptr;
+    enum class run_status {
+        UNKNOWN,
+        RUNNING,
+        STOPPED,
+    };
+    run_status runStatus = run_status::UNKNOWN;
 };

@@ -2,6 +2,7 @@
 
 #include "itch.h"
 #include "zmq.h"
+#include "logger.h"
 #include <thread>
 #include <vector>
 #include <stdexcept>
@@ -13,7 +14,7 @@
 class ZmqItchFeedClient
 {
     public:
-    ZmqItchFeedClient(const std::string url) {
+    ZmqItchFeedClient(const std::string url) : logger(latinex::Logger::getInstance()) {
         context = zmq_init(1);
         socket = zmq_socket(context, ZMQ_SUB);
         if (zmq_setsockopt(socket, ZMQ_SUBSCRIBE, "", 0) != 0)
@@ -25,12 +26,14 @@ class ZmqItchFeedClient
 
     virtual ~ZmqItchFeedClient()
     {
+        logger->debug("ZmqItchFeedClient", "Shutting down ITCH connections");
         shutting_down = true;
         msg_thread.join();
         if (socket != nullptr)
             zmq_close(socket);
         if (context != nullptr)
-            zmq_term(context);
+            zmq_ctx_destroy(context);
+        logger->debug("ZmqItchFeedClient", "Shut down ITCH connections complete");
     }
 
     virtual bool is_connected() const { return socket != nullptr; }
@@ -152,4 +155,5 @@ class ZmqItchFeedClient
     bool shutting_down = false;
     void* context = nullptr;
     void* socket = nullptr;
+    latinex::Logger* logger;
 };

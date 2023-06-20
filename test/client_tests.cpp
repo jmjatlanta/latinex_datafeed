@@ -28,7 +28,7 @@ class MyDatafeedListener : public DatafeedWebsocketListener
     latinex::datafeed::ListResponse latestListResponse;
 };
 
-TEST(ClientConnectionTests, ListRequestTests)
+TEST(ClientTests, ListRequestTests)
 {
     // the exchange server
     std::shared_ptr<ExchangeServer> exchServer = std::make_shared<ExchangeServer>("../test/myfix_server.xml");
@@ -91,7 +91,7 @@ TEST(ClientConnectionTests, ListRequestTests)
     exchServer = nullptr;
 }
 
-TEST(ClientConnectionTests, StockListTests)
+TEST(ClientTests, StockListTests)
 {
     // the exchange server
     std::shared_ptr<ExchangeServer> exchServer = std::make_shared<ExchangeServer>("../test/myfix_server.xml");
@@ -164,4 +164,53 @@ TEST(ClientConnectionTests, StockListTests)
         my_thread->join();
     std::this_thread::sleep_for(std::chrono::seconds(1));
     exchServer = nullptr;
+}
+
+TEST(ClientTests, DISABLED_ConnectDisconnectMiddle)
+{
+    // For this test, the exchange server should already be running
+    // the exchange server
+    //std::shared_ptr<ExchangeServer> exchServer = std::make_shared<ExchangeServer>("../test/myfix_server.xml");
+    //std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+    // the middleware
+    std::shared_ptr<datafeed_server> datafeedServer;
+    std::shared_ptr<std::thread> my_thread = nullptr;
+    
+    datafeedServer = std::make_shared<datafeed_server>("../test/myfix_client.xml");
+    my_thread = std::make_shared<std::thread>(&datafeed_server::run, datafeedServer.get());
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    ASSERT_TRUE(datafeedServer->is_connected());
+
+    if (!datafeedServer->is_listening())
+    {
+        std::cout << "datafeedServer is not listening" << std::endl;
+        datafeedServer = nullptr;
+        my_thread->join();
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        FAIL();
+    }
+
+    // the client
+    std::shared_ptr<DatafeedWebsocketClient> client1;
+    try {
+        client1 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8000");
+    } catch(std::exception e) {
+        std::cerr << "Exception thrown creating client1: " << e.what() << std::endl;
+        FAIL();
+    }
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    
+    latinex::datafeed::LoginRequest loginRequest;
+    loginRequest.set_username("jmjatlanta@yahoo.com");
+    loginRequest.set_password("hsd18655");
+    client1->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    
+    // all should be cleaned up
+    client1 = nullptr;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    datafeedServer = nullptr;
+    my_thread->join();
+    std::this_thread::sleep_for(std::chrono::seconds(1));
 }

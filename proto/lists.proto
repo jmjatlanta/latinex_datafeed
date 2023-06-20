@@ -16,9 +16,35 @@ message ListRequest {
     ListType type = 2;
 }
 
+message ListAddRequest {
+    uint32 id = 1;
+    ListType type = 2;
+    ListEntry entry = 3;
+}
+
+message ListAddResponse {
+    uint32 id = 1;
+    uint32 result_code = 2;
+    string result_message = 3;
+    ListEntry entry = 4;
+}
+
+message ListRemoveRequest {
+    uint32 id = 1;
+    ListType type = 2;
+    ListEntry entry = 3;
+}
+
+message ListRemoveResponse {
+    uint32 id = 1;
+    uint32 result_code = 2;
+    string result_message = 3;
+    ListEntry entry = 4;
+}
+
 message ListEntry {
     string key = 1;
-    uint32 value = 2;
+    uint64 value = 2;
 }
 
 message ListResponse {

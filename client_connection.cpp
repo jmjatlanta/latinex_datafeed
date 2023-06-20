@@ -25,6 +25,19 @@ constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
 
 std::string clazz = "client_connection";
 
+std::string removeFirstByte(const std::string& in)
+{
+    return &in.c_str()[1];
+}
+
+template<typename T>
+T convertMessage(server::message_ptr msg)
+{
+    T newMsg;
+    newMsg.ParseFromString( removeFirstByte(msg->get_payload()));
+    return newMsg;
+}
+
 /***
  * The client setnt us something
  * @param s the server
@@ -59,12 +72,13 @@ void client_connection::on_message(server* s, server::message_ptr msg)
             break;
         case MessageType::STOCK_LIST:
             onStockListRequest(s, msg);
+            break;
+        case MessageType::LIST_ADD:
+            onListAddRequest(s, msg);
+            break;
+        case MessageType::LIST_REMOVE:
+            onListRemoveRequest(s, msg);
     }
-}
-
-std::string removeFirstByte(const std::string& in)
-{
-    return &in.c_str()[1];
 }
 
 template<typename MSG>
@@ -80,27 +94,32 @@ std::string serialize(const MSG& in, uint8_t type)
 void client_connection::onLoginRequest(server* s, server::message_ptr msg) 
 {
     // parse the request (remove first byte)
-    latinex::datafeed::LoginRequest login_msg;
-    login_msg.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::LoginRequest login_msg 
+            = convertMessage<latinex::datafeed::LoginRequest>(msg);
     // check the database
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    std::string where = "WHERE username = '" + login_msg.username() 
-            + "' and password = '" + login_msg.password() + "'";
-    std::vector<std::shared_ptr<Inversionista_identidad>> identidades 
-            = Inversionista_identidad::select_multiple(where, conn);
-    latinex::datafeed::LoginResponse loginResponse;
-    if (identidades.size() == 1)
-    {
-        logged_in = true;
-        auto rec = identidades[0];
-        user_id = rec->get_id();
-        loginResponse.set_response("success");
+    try {
+        std::string where = "WHERE username = '" + login_msg.username() 
+                + "' and password = '" + login_msg.password() + "'";
+        std::vector<std::shared_ptr<Inversionista_identidad>> identidades 
+                = Inversionista_identidad::select_multiple(where, conn);
+        latinex::datafeed::LoginResponse loginResponse;
+        if (identidades.size() == 1)
+        {
+            logged_in = true;
+            auto rec = identidades[0];
+            user_id = rec->get_id();
+            loginResponse.set_response("success");
+        }
+        else
+        {
+            loginResponse.set_response("Invalid Username/Password");
+        }
+        s->send(get_hdl(), serialize(loginResponse, to_underlying(MessageType::LOGIN)), msg->get_opcode());
+    } catch (const sql::SQLException& sqe) {
+        logger->error("client_connection", "onLoginRequest: SQL Exception. Error code: "
+                + std::to_string(sqe.getErrorCode()));
     }
-    else
-    {
-        loginResponse.set_response("Invalid Username/Password");
-    }
-    s->send(get_hdl(), serialize(loginResponse, to_underlying(MessageType::LOGIN)), msg->get_opcode());
     return;
 }
 
@@ -112,72 +131,82 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
         return;
     }
     // get the appropriate list (Portfolio or Watchlist)
-    latinex::datafeed::ListRequest list_req;
-    list_req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::ListRequest list_req
+            = convertMessage<latinex::datafeed::ListRequest>(msg);
     int32_t list_type = 0;
     latinex::datafeed::ListResponse resp;
     resp.set_id(list_req.id());
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_WATCH)
+    try
     {
-        // get database records
-        std::string where = "WHERE inversionista_id = " + std::to_string(user_id); 
-        std::vector<std::shared_ptr<Inversionista_watchlist> > list_items = Inversionista_watchlist::select_multiple(where, conn);
-        for(auto rec : list_items)
+        if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_WATCH)
         {
-            // get the stock
-            std::shared_ptr<Valor> val = Valor::select_one(rec->get_valor_id(), conn);
-            auto new_entry = resp.add_entries();
-            new_entry->mutable_key()->assign(val->get_ticker());
+            // get database records
+            std::string where = "WHERE inversionista_id = " + std::to_string(user_id); 
+            std::vector<std::shared_ptr<Inversionista_watchlist> > list_items 
+                    = Inversionista_watchlist::select_multiple(where, conn);
+            for(auto rec : list_items)
+            {
+                // get the stock
+                std::shared_ptr<Valor> val = Valor::select_one(rec->get_valor_id(), conn);
+                auto new_entry = resp.add_entries();
+                new_entry->mutable_key()->assign(val->get_ticker());
+                new_entry->set_value(rec->get_id());
+            }
         }
-    }
-    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_PORTFOLIO)
-    {
-        // TODO: Get portfolio
-        std::string where = "WHERE account_id in (select id from account where inversionista_id = " 
-                + std::to_string(user_id) + ")";
-        std::vector<std::shared_ptr<Portfolio_entry> > portfolio_entries 
-                = Portfolio_entry::select_multiple(where, conn);
-        for(auto pe : portfolio_entries)
+        if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_PORTFOLIO)
         {
-            // get the stock
-            std::shared_ptr<Valor> val = Valor::select_one(pe->get_valor_id(), conn);
-            auto new_entry = resp.add_entries();
-            new_entry->mutable_key()->assign(val->get_ticker());
+            // TODO: Get portfolio
+            std::string where = "WHERE account_id in (select id from account where inversionista_id = " 
+                    + std::to_string(user_id) + ")";
+            std::vector<std::shared_ptr<Portfolio_entry> > portfolio_entries 
+                    = Portfolio_entry::select_multiple(where, conn);
+            for(auto pe : portfolio_entries)
+            {
+                // get the stock
+                std::shared_ptr<Valor> val = Valor::select_one(pe->get_valor_id(), conn);
+                auto new_entry = resp.add_entries();
+                new_entry->mutable_key()->assign(val->get_ticker());
+                new_entry->set_value(pe->get_id());
+            }
         }
-    }
-    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_EMISORES)
-    {
-        std::string where = "WHERE 1=1 ORDER BY nombre";
-        std::vector<std::shared_ptr<Emisor> > emisores = Emisor::select_multiple(where, conn);
-        for(auto e : emisores)
+        if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_EMISORES)
         {
-            auto new_entry = resp.add_entries();
-            new_entry->mutable_key()->assign(e->get_nombre());
+            std::string where = "WHERE 1=1 ORDER BY nombre";
+            std::vector<std::shared_ptr<Emisor> > emisores = Emisor::select_multiple(where, conn);
+            for(auto e : emisores)
+            {
+                auto new_entry = resp.add_entries();
+                new_entry->mutable_key()->assign(e->get_nombre());
+                new_entry->set_value(e->get_id());
+            }
         }
-    }
-    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_INDUSTRIES)
-    {
-        std::string sql = "SELECT DISTINCT sector FROM emisor";
-        std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
-        std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
-        while(rs->next()) {
-            auto new_entry = resp.add_entries();
-            new_entry->mutable_key()->assign( rs->getString("sector"));
+        if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_INDUSTRIES)
+        {
+            std::string sql = "SELECT DISTINCT sector FROM emisor";
+            std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
+            std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
+            while(rs->next()) {
+                auto new_entry = resp.add_entries();
+                new_entry->mutable_key()->assign( rs->getString("sector"));
+            }
         }
-    }
-    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_STOCK_TYPES)
-    {
-        // TODO: get all investment types
-        std::string sql = "SELECT DISTINCT tipo FROM valor";
-        std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
-        std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
-        while(rs->next()) {
-            auto new_entry = resp.add_entries();
-            new_entry->mutable_key()->assign( rs->getString("tipo"));
+        if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_STOCK_TYPES)
+        {
+            // TODO: get all investment types
+            std::string sql = "SELECT DISTINCT tipo FROM valor";
+            std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
+            std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
+            while(rs->next()) {
+                auto new_entry = resp.add_entries();
+                new_entry->mutable_key()->assign( rs->getString("tipo"));
+            }
         }
+        s->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST)), msg->get_opcode());
+    } catch (const sql::SQLException& sqe) {
+        logger->error("client_connection", "onListRequest: SQLException. Error code " 
+                + std::to_string(sqe.getErrorCode()));
     }
-    s->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST)), msg->get_opcode());
 }
 
 void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg)
@@ -187,10 +216,12 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
         logger->debug(clazz, "onOrderRequest: Not logged in");
         return;
     }
-    latinex::datafeed::ActiveOrdersRequest req;
-    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::ActiveOrdersRequest req
+            = convertMessage<latinex::datafeed::ActiveOrdersRequest>(msg);
     latinex::datafeed::ActiveOrdersResponse resp;
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    try
+    {
     std::vector< std::shared_ptr< Order > > dbOrders = Order::select_multiple(
             "WHERE account_id = " + std::to_string(req.account_id()), conn);
     for( auto dbOrd : dbOrders )
@@ -220,15 +251,10 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
         }
     }
     s->send(get_hdl(), serialize(resp, to_underlying(MessageType::ORDER)), msg->get_opcode());
-}
-
-template<typename T>
-std::shared_ptr<T> select_one(const std::string& whereClause, std::shared_ptr<DbConnection> conn)
-{
-    std::vector<std::shared_ptr<T> > recs = T::select_multiple(whereClause, conn);
-    if (recs.size() > 0)
-        return recs[0];
-    return nullptr;
+    } catch(const sql::SQLException& sqe) {
+        logger->error("client_connection", "onActiveOrderList: SQLException with error code"
+                + std::to_string(sqe.getErrorCode()));
+    }
 }
 
 /***
@@ -243,8 +269,8 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
         logger->debug(clazz, "onSubscriptionRequest: Not logged in");
         return;
     }
-    latinex::datafeed::SubscriptionRequest sub_req;
-    sub_req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::SubscriptionRequest sub_req
+            = convertMessage<latinex::datafeed::SubscriptionRequest>(msg);
     // subscribe to the right stuff
     latinex::datafeed::SubscriptionType type = sub_req.type();
     switch (type)
@@ -269,41 +295,46 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
             LatinexBook& book = datafeedServer->get_book(symbol);
             // send all the past bars
             std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-            std::shared_ptr<Valor> valor = select_one<Valor>("WHERE ticker = '" + symbol + "'", conn);
-            if (valor != nullptr) 
-            {
-                std::vector<std::shared_ptr<Bar> > bars = Bar::select_multiple("WHERE valor_id = " 
-                        + std::to_string(valor->get_id())
-                        + " ORDER BY start DESC LIMIT 100", conn);
-                double open = 0.0;
-                double high = 0.0;
-                double low = 0.0;
-                double close = 0.0;
-                for(auto itr = bars.rbegin(); itr != bars.rend(); itr++)
+            try {
+                std::shared_ptr<Valor> valor = Valor::select_one("WHERE ticker = '" + symbol + "'", conn);
+                if (valor != nullptr) 
                 {
-                    auto bar = (*itr);
-                    close = bar->get_close() != 0 ? bar->get_close() : close;
-                    open = bar->get_open() != 0 ? bar->get_open() : close;
-                    high = bar->get_high() != 0 ? bar->get_high() : close;
-                    low = bar->get_low() != 0 ? bar->get_low() : close;
-                    latinex::datafeed::Bar b;
-                    b.set_id(sub_req.id());
-                    b.set_symbol(valor->get_ticker());
-                    b.set_start_date(bar->get_start().substr(0,10));
-                    b.set_open(std::round(open * 100));
-                    b.set_high(std::round(high * 100));
-                    b.set_low(std::round(low * 100));
-                    b.set_close(std::round(close * 100));
-                    b.set_volume(bar->get_volume());
-                    s->send(get_hdl(), serialize(b, to_underlying(MessageType::BAR)), msg->get_opcode());
+                    std::vector<std::shared_ptr<Bar> > bars = Bar::select_multiple("WHERE valor_id = " 
+                            + std::to_string(valor->get_id())
+                            + " ORDER BY start DESC LIMIT 100", conn);
+                    double open = 0.0;
+                    double high = 0.0;
+                    double low = 0.0;
+                    double close = 0.0;
+                    for(auto itr = bars.rbegin(); itr != bars.rend(); itr++)
+                    {
+                        auto bar = (*itr);
+                        close = bar->get_close() != 0 ? bar->get_close() : close;
+                        open = bar->get_open() != 0 ? bar->get_open() : close;
+                        high = bar->get_high() != 0 ? bar->get_high() : close;
+                        low = bar->get_low() != 0 ? bar->get_low() : close;
+                        latinex::datafeed::Bar b;
+                        b.set_id(sub_req.id());
+                        b.set_symbol(valor->get_ticker());
+                        b.set_start_date(bar->get_start().substr(0,10));
+                        b.set_open(std::round(open * 100));
+                        b.set_high(std::round(high * 100));
+                        b.set_low(std::round(low * 100));
+                        b.set_close(std::round(close * 100));
+                        b.set_volume(bar->get_volume());
+                        s->send(get_hdl(), serialize(b, to_underlying(MessageType::BAR)), msg->get_opcode());
+                    }
                 }
+                latinex::datafeed::SubscriptionResponse sub_resp;
+                sub_resp.set_id(sub_req.id());
+                sub_resp.set_type(sub_req.type());
+                sub_resp.set_key(symbol);
+                sub_resp.set_result(true);
+                s->send(get_hdl(), serialize(sub_resp, to_underlying(MessageType::SUBSCRIPTION)), msg->get_opcode());
+            } catch (const sql::SQLException& sqe) {
+                logger->error("client_connection", "onSubscriptionRequest: SQL Exception. Error code: "
+                        + std::to_string(sqe.getErrorCode()));
             }
-            latinex::datafeed::SubscriptionResponse sub_resp;
-            sub_resp.set_id(sub_req.id());
-            sub_resp.set_type(sub_req.type());
-            sub_resp.set_key(symbol);
-            sub_resp.set_result(true);
-            s->send(get_hdl(), serialize(sub_resp, to_underlying(MessageType::SUBSCRIPTION)), msg->get_opcode());
             break;
         }
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_ORDER:
@@ -362,10 +393,11 @@ void client_connection::onStockRequest(server* s, server::message_ptr msg)
         logger->debug(clazz, "onStockRequest: Not logged in");
         return;
     }
-    latinex::datafeed::StockRequest req;
-    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::StockRequest req
+            = convertMessage<latinex::datafeed::StockRequest>(msg);
     std::string ticker = req.ticker();
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    try {
     std::string where = "WHERE ticker = '" + ticker + "'"; 
     std::vector<std::shared_ptr<Valor> > stocks = Valor::select_multiple(where, conn);
     latinex::datafeed::StockResponse resp;
@@ -385,6 +417,9 @@ void client_connection::onStockRequest(server* s, server::message_ptr msg)
         }
     }
     srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK)), websocketpp::frame::opcode::binary);
+    } catch(const sql::SQLException& sqe) {
+        logger->error("client_connection", "onStockRequest: SQL Exception: " + std::to_string(sqe.getErrorCode()));
+    }
 }
 
 std::string convert_order_type( latinex::datafeed::OrderType orderType)
@@ -421,7 +456,7 @@ std::string convert_tif( latinex::datafeed::TIF tif)
 
 uint64_t ticker_to_id(const std::string& ticker, std::shared_ptr<DbConnection> conn)
 {
-    std::shared_ptr<Valor> valor = select_one<Valor>(std::string("WHERE ticker = '") + ticker + "'", conn);
+    std::shared_ptr<Valor> valor = Valor::select_one(std::string("WHERE ticker = '") + ticker + "'", conn);
     if (valor == nullptr)
         return 0;
     return valor->get_id();
@@ -448,8 +483,8 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
         logger->debug(clazz, "onOrderRequest: Not logged in");
         return;
     }
-    latinex::datafeed::Order req;
-    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::Order req
+            = convertMessage<latinex::datafeed::Order>(msg);
     // save to db
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     Order ord;
@@ -474,7 +509,7 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     ord.set_side( convert_side( req.side() ));
     try {
         ord.save(conn);
-    } catch (sql::SQLException sqe) {
+    } catch (const sql::SQLException& sqe) {
         logger->error(clazz, "onOrderRequest Order save failed with error code " + std::to_string(sqe.getErrorCode())
                 + " and SQL State: " + sqe.getSQLStateCStr()
                 + " ClOrdId: " + ord.get_cl_ord_id()
@@ -494,7 +529,7 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
         ordHist.set_date(Order_history::epoch_to_string(time(nullptr)));
         try {
             ordHist.save(conn);
-        } catch (sql::SQLException sqe) {
+        } catch (const sql::SQLException& sqe) {
             logger->error(clazz, "onOrderRequest order_history failed with error code " + std::to_string(sqe.getErrorCode())
                     + " and SQL State: " + sqe.getSQLStateCStr());
         }
@@ -538,21 +573,26 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
         logger->debug(clazz, "onAccountRequest: Not logged in");
         return;
     }
-    latinex::datafeed::AccountRequest req;
-    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::AccountRequest req
+            = convertMessage<latinex::datafeed::AccountRequest>(msg);
     // gather the account info
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    std::string where = "WHERE inversionista_id = " + std::to_string(user_id) ; 
-    std::vector<std::shared_ptr<Account> > dbAccts = Account::select_multiple(where, conn);
-    latinex::datafeed::AccountResponse resp;
-    for(auto dbAcct : dbAccts)
-    {
-        // add account to response
-        auto protoAccount = resp.add_accounts();
-        build_account(dbAcct, conn, *protoAccount);
+    try {
+        std::string where = "WHERE inversionista_id = " + std::to_string(user_id) ; 
+        std::vector<std::shared_ptr<Account> > dbAccts = Account::select_multiple(where, conn);
+        latinex::datafeed::AccountResponse resp;
+        for(auto dbAcct : dbAccts)
+        {
+            // add account to response
+            auto protoAccount = resp.add_accounts();
+            build_account(dbAcct, conn, *protoAccount);
+        }
+        resp.set_id(req.id());
+        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::ACCOUNT)), websocketpp::frame::opcode::binary);
+    } catch (sql::SQLException& sqe) {
+        logger->error("client_connection", "onAccountRequest: SQL Exception: "
+                + std::to_string(sqe.getErrorCode()));
     }
-    resp.set_id(req.id());
-    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::ACCOUNT)), websocketpp::frame::opcode::binary);
 }
 
 std::string to_status_string(uint64_t record_id, std::shared_ptr<DbConnection> conn)
@@ -609,20 +649,30 @@ void client_connection::onOrderUpdate(std::shared_ptr<Order> dbOrder)
     protoOrder.set_remaining_qty(dbOrder->get_remaining_qty());
     protoOrder.set_side( dbOrder->get_side() == "BUY" ? latinex::datafeed::OrderSide::ORDER_SIDE_BUY : latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    protoOrder.set_status( to_status_string(dbOrder->get_order_status_id(), conn) );
-    protoOrder.set_stp_price(dbOrder->get_stop_price());
-    protoOrder.set_symbol(to_symbol(dbOrder->get_valor_id(), conn));
-    protoOrder.set_tif( get_tif(dbOrder->get_tif()) );
-    protoOrder.set_type( get_order_type(dbOrder->get_type()));
-    srv->send(get_hdl(), serialize(protoOrder, MessageType::INDIVIDUAL_ORDER), websocketpp::frame::opcode::BINARY);
+    try {
+        protoOrder.set_status( to_status_string(dbOrder->get_order_status_id(), conn) );
+        protoOrder.set_stp_price(dbOrder->get_stop_price());
+        protoOrder.set_symbol(to_symbol(dbOrder->get_valor_id(), conn));
+        protoOrder.set_tif( get_tif(dbOrder->get_tif()) );
+        protoOrder.set_type( get_order_type(dbOrder->get_type()));
+        srv->send(get_hdl(), serialize(protoOrder, MessageType::INDIVIDUAL_ORDER), websocketpp::frame::opcode::BINARY);
+    } catch (const sql::SQLException& sqe) {
+        logger->error("client_connection", "onOrderUpdate: SQL Exception: " 
+                + std::to_string(sqe.getErrorCode()));
+    }
 }
 
 void client_connection::onAccountUpdate(std::shared_ptr<Account> dbAccount)
 {
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    latinex::datafeed::Account protoAccount;
-    build_account(dbAccount, conn, protoAccount);
-    srv->send(get_hdl(), serialize(protoAccount, MessageType::ACCOUNT), websocketpp::frame::opcode::BINARY);
+    try {
+        latinex::datafeed::Account protoAccount;
+        build_account(dbAccount, conn, protoAccount);
+        srv->send(get_hdl(), serialize(protoAccount, MessageType::ACCOUNT), websocketpp::frame::opcode::BINARY);
+    } catch (const sql::SQLException& sqe) {
+        logger->error("client_connection", "onAccountUpdate: SQL Exception: "
+                + std::to_string(sqe.getErrorCode()));
+    }
 }
 
 /***
@@ -632,62 +682,163 @@ void client_connection::onAccountUpdate(std::shared_ptr<Account> dbAccount)
  */
 void client_connection::onStockListRequest(server* srv, server::message_ptr msg)
 {
-    latinex::datafeed::StockListRequest req;
-    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    latinex::datafeed::StockListRequest req
+            = convertMessage<latinex::datafeed::StockListRequest>(msg);
     // get search criteria
     std::string ind = req.industry();
     std::string symbol = req.symbol();
     std::string type = req.type();
     std::string where = "WHERE ";
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    std::vector<std::shared_ptr<Emisor> > companies;
-    // filter by company/industry
-    if (!ind.empty())
-        where += "sector = '" + ind + "' ";
-    if (!symbol.empty())
-    {
-        if (where.size() > 6)
-            where += "AND ";
-        where += "nombre = '" + symbol + "'";
-    }
-    // if we have a where clause, get a list of companies;
-    if (where.size() > 6)
-        companies = Emisor::select_multiple(where, conn);
-    // do we need to filter by type?
-    where = "WHERE 1=1 ";
-    if (!type.empty())
-        where += " AND tipo = '" + type + "' ";
-    if (companies.size() > 0)
-    {
-        if (where.size() > 6)
-            where += "AND ";
-        where += "emisor_id in (";
-        bool firstCompany = true;
-        for(auto c : companies)
+    try {
+        std::vector<std::shared_ptr<Emisor> > companies;
+        // filter by company/industry
+        if (!ind.empty())
+            where += "sector = '" + ind + "' ";
+        if (!symbol.empty())
         {
-            if (!firstCompany)
-                where += ", ";
-            where += std::to_string(c->get_id());
-            firstCompany = false;
+            if (where.size() > 6)
+                where += "AND ";
+            where += "nombre = '" + symbol + "'";
         }
-        where += ")";
+        // if we have a where clause, get a list of companies;
+        if (where.size() > 6)
+            companies = Emisor::select_multiple(where, conn);
+        // do we need to filter by type?
+        where = "WHERE 1=1 ";
+        if (!type.empty())
+            where += " AND tipo = '" + type + "' ";
+        if (companies.size() > 0)
+        {
+            if (where.size() > 6)
+                where += "AND ";
+            where += "emisor_id in (";
+            bool firstCompany = true;
+            for(auto c : companies)
+            {
+                if (!firstCompany)
+                    where += ", ";
+                where += std::to_string(c->get_id());
+                firstCompany = false;
+            }
+            where += ")";
+        }
+        std::vector<std::shared_ptr< Valor > > stocks = Valor::select_multiple(where, conn);
+        latinex::datafeed::StockListResponse resp;
+        resp.set_id(req.id());
+        for ( auto s : stocks)
+        {
+            auto* stockResponse = resp.add_responses();
+            stockResponse->set_id(s->get_id());
+            stockResponse->set_ticker(s->get_ticker());
+            stockResponse->set_type(s->get_tipo());
+            stockResponse->set_expiry(s->get_vencimiento());
+            // get company
+            auto co = stockResponse->mutable_company();
+            if (!build_company(s->get_emisor_id(), conn, co))
+                stockResponse->clear_company();
+            // TODO: Get last open/close
+        }
+        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK_LIST)), 
+                websocketpp::frame::opcode::BINARY);
+    } catch (const sql::SQLException& sqe) {
+        logger->error("client_connection", "onStockListRequest: SQL Error: "
+                + std::to_string(sqe.getErrorCode()));
     }
-    std::vector<std::shared_ptr< Valor > > stocks = Valor::select_multiple(where, conn);
-    latinex::datafeed::StockListResponse resp;
-    resp.set_id(req.id());
-    for ( auto s : stocks)
+}
+
+void client_connection::onListAddRequest(server* srv, server::message_ptr msg)
+{
+    if (!logged_in)
     {
-        auto* stockResponse = resp.add_responses();
-        stockResponse->set_id(s->get_id());
-        stockResponse->set_ticker(s->get_ticker());
-        stockResponse->set_type(s->get_tipo());
-        stockResponse->set_expiry(s->get_vencimiento());
-        // get company
-        auto co = stockResponse->mutable_company();
-        if (!build_company(s->get_emisor_id(), conn, co))
-            stockResponse->clear_company();
-        // TODO: Get last open/close
+        logger->debug("client_connection", "onListAddRequest: not logged in");
+        return;
     }
-    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK_LIST)), 
+    latinex::datafeed::ListAddRequest req
+        = convertMessage<latinex::datafeed::ListAddRequest>(msg);
+    latinex::datafeed::ListAddResponse resp;
+    resp.set_id(req.id());
+    resp.mutable_entry()->set_key(req.entry().key());
+    resp.mutable_entry()->set_value(req.entry().value());
+    if(req.type() == latinex::datafeed::ListType::LIST_TYPE_WATCH)
+    {
+        // we are attempting to add to a watchlist
+        Inversionista_watchlist dbWatch;
+        dbWatch.set_inversionista_id(user_id);
+        dbWatch.set_valor_id(req.entry().value());
+        std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+        try {
+            dbWatch.save(conn);
+        } catch (const sql::SQLException& sqe) {
+            logger->error("client_connection", "onListAddRequest SQL Exception: "
+                    + std::to_string(sqe.getErrorCode()));
+            resp.set_result_code(sqe.getErrorCode());
+            resp.set_result_message("Database Exception");
+            srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_ADD)),
+                    websocketpp::frame::opcode::BINARY);
+            return;
+        }
+        resp.set_result_code(0);
+        resp.set_result_message("success");
+        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_ADD)),
+                websocketpp::frame::opcode::BINARY);
+        return;
+    }
+    resp.set_result_code(1);
+    resp.set_result_message("Invalid List Type");
+    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_ADD)),
+            websocketpp::frame::opcode::BINARY);
+}
+
+void client_connection::onListRemoveRequest(server* srv, server::message_ptr msg)
+{
+    if (!logged_in)
+    {
+        logger->debug("client_connection", "onListRemoveRequest: not logged in");
+        return;
+    }
+    latinex::datafeed::ListRemoveRequest req
+        = convertMessage<latinex::datafeed::ListRemoveRequest>(msg);
+    latinex::datafeed::ListRemoveResponse resp;
+    resp.set_id(req.id());
+    resp.mutable_entry()->set_key(req.entry().key());
+    resp.mutable_entry()->set_value(req.entry().value());
+    if(req.type() == latinex::datafeed::ListType::LIST_TYPE_WATCH)
+    {
+        // we are attempting to add to a watchlist
+        std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+        try {
+            std::shared_ptr<Inversionista_watchlist> dbWatch 
+                    = Inversionista_watchlist::select_one(req.entry().value(), conn);
+            if (dbWatch != nullptr)
+                dbWatch->remove(conn);
+            else {
+                logger->debug("client_connection", "onListRemoveRequest: Unable to remove"
+                        " inversionista_watchlist record id " 
+                        + std::to_string(req.entry().value()));
+                resp.set_result_code(2);
+                resp.set_result_message("Record Not Deleted");
+                srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
+                        websocketpp::frame::opcode::BINARY);
+                return;
+            }
+        } catch (const sql::SQLException& sqe) {
+            logger->error("client_connection", "onListRemoveRequest SQL Exception: "
+                    + std::to_string(sqe.getErrorCode()));
+            resp.set_result_code(sqe.getErrorCode());
+            resp.set_result_message("Database Exception");
+            srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
+                    websocketpp::frame::opcode::BINARY);
+            return;
+        }
+        resp.set_result_code(0);
+        resp.set_result_message("success");
+        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
+                websocketpp::frame::opcode::BINARY);
+        return;
+    }
+    resp.set_result_code(1);
+    resp.set_result_message("Invalid List Type");
+    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
             websocketpp::frame::opcode::BINARY);
 }

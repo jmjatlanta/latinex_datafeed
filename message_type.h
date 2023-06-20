@@ -13,4 +13,6 @@ enum MessageType {
     ACCOUNT = 0x10, // both request and response
     INDIVIDUAL_ORDER = 0x11, // a single (new) order
     STOCK_LIST = 0x12,
+    LIST_ADD = 0x13, // add to a list
+    LIST_REMOVE = 0x14, // remove from a list
 };

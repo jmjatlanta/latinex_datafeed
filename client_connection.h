@@ -34,16 +34,17 @@ class client_connection
 
     void on_open(server* s, websocketpp::connection_hdl hdl) {
         m_status = "Open";
+        logger->debug("client_connection", "on_open called");
     }
 
     void on_fail(server* s, websocketpp::connection_hdl hdl) {
         m_status = "Failed";
         server::connection_ptr con = s->get_con_from_hdl(hdl);
         m_error_reason = con->get_ec().message();
+        logger->debug("client_connection", "on_fail called");
     }
 
     void on_close(server* s, websocketpp::connection_hdl hdl) {
-        m_status = "Closed";
         server::connection_ptr con = s->get_con_from_hdl(hdl);
         std::stringstream ss;
         auto cc = con->get_remote_close_code();
@@ -51,6 +52,8 @@ class client_connection
             << websocketpp::close::status::get_string(cc)
             << "), close reason: " << con->get_remote_close_reason();
         m_error_reason = ss.str();
+        m_status = "Closed";
+        logger->debug("client_connection", "on_close: success");
     }
 
     /***
@@ -98,5 +101,7 @@ class client_connection
     void onStockRequest(server* s, server::message_ptr msg);
     void onAccountRequest(server* s, server::message_ptr msg);
     void onStockListRequest(server* s, server::message_ptr msg);
+    void onListAddRequest(server* s, server::message_ptr msg);
+    void onListRemoveRequest(server* s, server::message_ptr msg);
 };
 

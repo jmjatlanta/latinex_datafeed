@@ -36,6 +36,7 @@ datafeed_server::datafeed_server(const std::string &client_xml_file)
         logger(latinex::Logger::getInstance())
 {
     fix_client = std::make_shared<FixClient>(client_xml_file, "DLD1");
+    m_endpoint.set_reuse_addr(true); // we should not have to do this, but we can't seem to shut things down correctly
     m_endpoint.set_error_channels(websocketpp::log::elevel::all);
     m_endpoint.set_access_channels(websocketpp::log::alevel::none);
     m_endpoint.init_asio();
@@ -53,12 +54,15 @@ datafeed_server::~datafeed_server()
 void datafeed_server::on_open(websocketpp::connection_hdl hdl)
 {
     std::scoped_lock lock(connections_mutex);
-    m_connections.try_emplace(hdl, hdl, &m_endpoint, this);
+    auto pr = m_connections.try_emplace(hdl, hdl, &m_endpoint, this);
+    if (pr.second == true)
+        (*pr.first).second.on_open(&m_endpoint, hdl);
 }
 
 void datafeed_server::on_close(websocketpp::connection_hdl hdl)
 {
     std::scoped_lock lock(connections_mutex);
+    (*m_connections.find(hdl)).second.on_close(&m_endpoint, hdl);
     m_connections.erase(hdl);
 }
 
@@ -167,6 +171,7 @@ bool datafeed_server::onDirectListingWithCapitalRaisePriceDiscovery(
 
 void datafeed_server::run()
 {
+    runStatus = run_status::RUNNING;
     try {
         m_endpoint.listen(8000);
         listening = true;
@@ -174,17 +179,20 @@ void datafeed_server::run()
         m_endpoint.run();
     } catch (std::exception e) {
         logger->error("datafeed_server", std::string("Error listening on port: ") + e.what());
+        if (m_endpoint.is_listening())
+            m_endpoint.stop_listening();
+        runStatus = run_status::STOPPED;
         return;
     }
+    if (m_endpoint.is_listening())
+        m_endpoint.stop_listening();
+    runStatus = run_status::STOPPED;
 }
 
 void datafeed_server::shutdown()
 {
-    if (listening)
-    {
-        listening = false;
+    if (runStatus == run_status::RUNNING)
         m_endpoint.stop_listening();
-    }
     std::scoped_lock lock(connections_mutex);
     for (auto &c : m_connections)
     {
@@ -194,9 +202,13 @@ void datafeed_server::shutdown()
         m_endpoint.close(c.second.get_hdl(), websocketpp::close::status::going_away, "", ec);
         if (ec)
         {
-            // handle error
+            logger->error("datafeed_server", "close of client connection failed with error message " + ec.message());
         }
     }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    m_connections.clear();
+    while (runStatus == run_status::RUNNING)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
 LatinexBook &datafeed_server::get_book(const std::string &symbol)

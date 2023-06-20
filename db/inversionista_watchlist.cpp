@@ -42,6 +42,14 @@ bool Inversionista_watchlist::save(std::shared_ptr<DbConnection> conn)
     return true;
 }
 
+bool Inversionista_watchlist::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `inversionista_watchlist` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
+    return true;
+}
+
 std::vector<std::shared_ptr<Inversionista_watchlist> > Inversionista_watchlist::select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn)
 {
     std::vector<std::shared_ptr<Inversionista_watchlist> > retVal;
