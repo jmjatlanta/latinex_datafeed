@@ -97,5 +97,6 @@ class client_connection
     void onSubscriptionRequest(server* s, server::message_ptr msg);
     void onStockRequest(server* s, server::message_ptr msg);
     void onAccountRequest(server* s, server::message_ptr msg);
+    void onStockListRequest(server* s, server::message_ptr msg);
 };
 

@@ -57,6 +57,8 @@ void client_connection::on_message(server* s, server::message_ptr msg)
         case MessageType::INDIVIDUAL_ORDER:
             onOrderRequest(s, msg);
             break;
+        case MessageType::STOCK_LIST:
+            onStockListRequest(s, msg);
     }
 }
 
@@ -113,20 +115,70 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
     latinex::datafeed::ListRequest list_req;
     list_req.ParseFromString(removeFirstByte(msg->get_payload()));
     int32_t list_type = 0;
-    // get database records
-    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-    std::string where = "WHERE inversionista_id = " + std::to_string(user_id); 
-    std::vector<std::shared_ptr<Inversionista_watchlist> > list_items = Inversionista_watchlist::select_multiple(where, conn);
     latinex::datafeed::ListResponse resp;
-    for(auto rec : list_items)
+    resp.set_id(list_req.id());
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_WATCH)
     {
-        // get the stock
-        std::shared_ptr<Valor> val = Valor::select_one(rec->get_valor_id(), conn);
-        auto new_entry = resp.add_entries();
-        new_entry->mutable_key()->assign(val->get_ticker());
+        // get database records
+        std::string where = "WHERE inversionista_id = " + std::to_string(user_id); 
+        std::vector<std::shared_ptr<Inversionista_watchlist> > list_items = Inversionista_watchlist::select_multiple(where, conn);
+        for(auto rec : list_items)
+        {
+            // get the stock
+            std::shared_ptr<Valor> val = Valor::select_one(rec->get_valor_id(), conn);
+            auto new_entry = resp.add_entries();
+            new_entry->mutable_key()->assign(val->get_ticker());
+        }
+    }
+    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_PORTFOLIO)
+    {
+        // TODO: Get portfolio
+        std::string where = "WHERE account_id in (select id from account where inversionista_id = " 
+                + std::to_string(user_id) + ")";
+        std::vector<std::shared_ptr<Portfolio_entry> > portfolio_entries 
+                = Portfolio_entry::select_multiple(where, conn);
+        for(auto pe : portfolio_entries)
+        {
+            // get the stock
+            std::shared_ptr<Valor> val = Valor::select_one(pe->get_valor_id(), conn);
+            auto new_entry = resp.add_entries();
+            new_entry->mutable_key()->assign(val->get_ticker());
+        }
+    }
+    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_EMISORES)
+    {
+        std::string where = "WHERE 1=1 ORDER BY nombre";
+        std::vector<std::shared_ptr<Emisor> > emisores = Emisor::select_multiple(where, conn);
+        for(auto e : emisores)
+        {
+            auto new_entry = resp.add_entries();
+            new_entry->mutable_key()->assign(e->get_nombre());
+        }
+    }
+    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_INDUSTRIES)
+    {
+        std::string sql = "SELECT DISTINCT sector FROM emisor";
+        std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
+        std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
+        while(rs->next()) {
+            auto new_entry = resp.add_entries();
+            new_entry->mutable_key()->assign( rs->getString("sector"));
+        }
+    }
+    if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_STOCK_TYPES)
+    {
+        // TODO: get all investment types
+        std::string sql = "SELECT DISTINCT tipo FROM valor";
+        std::shared_ptr<sql::PreparedStatement> stmt(conn->prepareStatement(sql));
+        std::shared_ptr<sql::ResultSet> rs(stmt->executeQuery());
+        while(rs->next()) {
+            auto new_entry = resp.add_entries();
+            new_entry->mutable_key()->assign( rs->getString("tipo"));
+        }
     }
     s->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST)), msg->get_opcode());
- }
+}
 
 void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg)
 {
@@ -284,6 +336,25 @@ void client_connection::on_tick(const std::string& ticker, Price price)
     srv->send(get_hdl(), serialize(tick, 0x05), websocketpp::frame::opcode::binary);
 }
 
+/***
+ * Given a company id, fill in a Company object
+ * @param companyId the primary key to the Emisor table
+ * @param conn the database connection
+ * @param out where to put the results
+ * @returns true if the company was found
+ */
+bool build_company(uint64_t companyId, std::shared_ptr<DbConnection> conn, latinex::datafeed::Company* out)
+{
+    std::shared_ptr<Emisor> emisor = Emisor::select_one(companyId, conn);
+    if (emisor != nullptr) {
+        out->set_symbol(emisor->get_simbolo());
+        out->set_name(emisor->get_nombre());
+        out->set_desc(emisor->get_desc());
+        return true;
+    }
+    return false;
+}
+
 void client_connection::onStockRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
@@ -309,9 +380,8 @@ void client_connection::onStockRequest(server* s, server::message_ptr msg)
         std::shared_ptr<Emisor> emisor = Emisor::select_one(valor->get_emisor_id(), conn);
         if (emisor != nullptr) {
             latinex::datafeed::Company* co = resp.mutable_company();
-            co->set_symbol(emisor->get_simbolo());
-            co->set_name(emisor->get_nombre());
-            co->set_desc(emisor->get_desc());
+            if (!build_company(valor->get_emisor_id(), conn, co))
+                resp.clear_company();
         }
     }
     srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK)), websocketpp::frame::opcode::binary);
@@ -388,8 +458,16 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     ord.set_remaining_qty(req.quantity());
     ord.set_type( convert_order_type(req.type()));
     ord.set_tif( convert_tif(req.tif()));
-    ord.set_limit_price( req.lmt_price());
-    ord.set_stop_price( req.stp_price() );
+    if (req.type() == latinex::datafeed::OrderType::ORDER_TYPE_LMT 
+            || req.type() == latinex::datafeed::OrderType::ORDER_TYPE_STP_LMT)
+        ord.set_limit_price( req.lmt_price());
+    else
+        ord.set_limit_price(0);
+    if (req.type() == latinex::datafeed::OrderType::ORDER_TYPE_STP
+            || req.type() == latinex::datafeed::OrderType::ORDER_TYPE_STP_LMT)
+        ord.set_stop_price( req.stp_price() );
+    else
+        ord.set_stop_price( 0 );
     ord.set_valor_id( ticker_to_id(req.symbol(), conn));
     ord.set_account_id( req.account_id() );
     ord.set_order_status_id(11); // pending new
@@ -398,7 +476,14 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
         ord.save(conn);
     } catch (sql::SQLException sqe) {
         logger->error(clazz, "onOrderRequest Order save failed with error code " + std::to_string(sqe.getErrorCode())
-                + " and SQL State: " + sqe.getSQLStateCStr());
+                + " and SQL State: " + sqe.getSQLStateCStr()
+                + " ClOrdId: " + ord.get_cl_ord_id()
+                + " quantity: " + std::to_string(ord.get_quantity())
+                + " type: " + ord.get_type()
+                + " tif: " + ord.get_tif()
+                + " lmt: " + std::to_string(ord.get_limit_price())
+                + " stp: " + std::to_string(ord.get_stop_price())
+                + " side: " + ord.get_side());
     }
     // save order history
     if (ord.get_id() > 0)
@@ -538,4 +623,71 @@ void client_connection::onAccountUpdate(std::shared_ptr<Account> dbAccount)
     latinex::datafeed::Account protoAccount;
     build_account(dbAccount, conn, protoAccount);
     srv->send(get_hdl(), serialize(protoAccount, MessageType::ACCOUNT), websocketpp::frame::opcode::BINARY);
+}
+
+/***
+ * requestor is looking for a list of stocks, based on some criteria
+ * @param srv the server
+ * @param msg the message byte0 is type, after that the protobuf message
+ */
+void client_connection::onStockListRequest(server* srv, server::message_ptr msg)
+{
+    latinex::datafeed::StockListRequest req;
+    req.ParseFromString(removeFirstByte(msg->get_payload()));
+    // get search criteria
+    std::string ind = req.industry();
+    std::string symbol = req.symbol();
+    std::string type = req.type();
+    std::string where = "WHERE ";
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    std::vector<std::shared_ptr<Emisor> > companies;
+    // filter by company/industry
+    if (!ind.empty())
+        where += "sector = '" + ind + "' ";
+    if (!symbol.empty())
+    {
+        if (where.size() > 6)
+            where += "AND ";
+        where += "nombre = '" + symbol + "'";
+    }
+    // if we have a where clause, get a list of companies;
+    if (where.size() > 6)
+        companies = Emisor::select_multiple(where, conn);
+    // do we need to filter by type?
+    where = "WHERE 1=1 ";
+    if (!type.empty())
+        where += " AND tipo = '" + type + "' ";
+    if (companies.size() > 0)
+    {
+        if (where.size() > 6)
+            where += "AND ";
+        where += "emisor_id in (";
+        bool firstCompany = true;
+        for(auto c : companies)
+        {
+            if (!firstCompany)
+                where += ", ";
+            where += std::to_string(c->get_id());
+            firstCompany = false;
+        }
+        where += ")";
+    }
+    std::vector<std::shared_ptr< Valor > > stocks = Valor::select_multiple(where, conn);
+    latinex::datafeed::StockListResponse resp;
+    resp.set_id(req.id());
+    for ( auto s : stocks)
+    {
+        auto* stockResponse = resp.add_responses();
+        stockResponse->set_id(s->get_id());
+        stockResponse->set_ticker(s->get_ticker());
+        stockResponse->set_type(s->get_tipo());
+        stockResponse->set_expiry(s->get_vencimiento());
+        // get company
+        auto co = stockResponse->mutable_company();
+        if (!build_company(s->get_emisor_id(), conn, co))
+            stockResponse->clear_company();
+        // TODO: Get last open/close
+    }
+    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK_LIST)), 
+            websocketpp::frame::opcode::BINARY);
 }

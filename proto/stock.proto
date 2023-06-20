@@ -27,3 +27,14 @@ message StockRequest {
     string ticker = 2;
 }
 
+message StockListRequest {
+    uint32 id = 1;
+    string industry = 2; /* industry */
+    string symbol = 3; /* company identifier */
+    string type = 4; /* stock, bond, etc. */
+}
+
+message StockListResponse {
+    uint32 id = 1;
+    repeated StockResponse responses = 2;
+}

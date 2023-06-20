@@ -1,6 +1,8 @@
 #pragma once
 
 #include "../message_type.h"
+#include "../build/stock.pb.h"
+#include "../build/lists.pb.h"
 #include "logger.h"
 #include <websocketpp/config/asio_no_tls_client.hpp>
 #include <websocketpp/client.hpp>
@@ -9,6 +11,13 @@
 
 typedef websocketpp::client<websocketpp::config::asio_client> client;
 typedef websocketpp::config::asio_client::message_type::ptr message_ptr;
+
+class DatafeedWebsocketListener
+{
+    public:
+    virtual void onStockListResponse(const latinex::datafeed::StockListResponse& resp) = 0;
+    virtual void onListResponse(const latinex::datafeed::ListResponse& resp) = 0;
+};
 
 class DatafeedWebsocketClient
 {
@@ -27,8 +36,11 @@ class DatafeedWebsocketClient
         return std::string(vec.begin(), vec.end());
     }
 
+    void addDatafeedWebsocketListener(DatafeedWebsocketListener* listener) { this->listener = listener; }
+
     private:
     void on_message(client *c, websocketpp::connection_hdl hdl, message_ptr msg);
+    std::string removeFirstByte(const std::string& in);
 
     private:
     client c;
@@ -37,4 +49,5 @@ class DatafeedWebsocketClient
     uint32_t connection_number = 0;
     static uint32_t counter;
     latinex::Logger* logger;
+    DatafeedWebsocketListener* listener = nullptr;
 };

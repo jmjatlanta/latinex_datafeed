@@ -25,6 +25,8 @@ class datafeed_server : public ZmqItchFeedClient {
 
     ~datafeed_server();
 
+    bool is_listening() { return listening; }
+
     void on_open(websocketpp::connection_hdl hdl);
     
     void on_close(websocketpp::connection_hdl hdl);

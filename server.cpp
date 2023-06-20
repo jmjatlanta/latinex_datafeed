@@ -20,6 +20,7 @@
 #include <atomic>
 #include <memory>
 #include <map>
+#include <exception>
 
 typedef websocketpp::server<websocketpp::config::asio> server;
 
@@ -46,6 +47,7 @@ datafeed_server::datafeed_server(const std::string &client_xml_file)
 datafeed_server::~datafeed_server()
 {
     shutdown();
+    fix_client = nullptr;
 }
 
 void datafeed_server::on_open(websocketpp::connection_hdl hdl)
@@ -165,10 +167,15 @@ bool datafeed_server::onDirectListingWithCapitalRaisePriceDiscovery(
 
 void datafeed_server::run()
 {
-    m_endpoint.listen(8000);
-    listening = true;
-    m_endpoint.start_accept();
-    m_endpoint.run();
+    try {
+        m_endpoint.listen(8000);
+        listening = true;
+        m_endpoint.start_accept();
+        m_endpoint.run();
+    } catch (std::exception e) {
+        logger->error("datafeed_server", std::string("Error listening on port: ") + e.what());
+        return;
+    }
 }
 
 void datafeed_server::shutdown()
