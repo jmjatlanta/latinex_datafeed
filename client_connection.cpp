@@ -80,8 +80,10 @@ void client_connection::on_message(server* s, server::message_ptr msg)
             break;
         case MessageType::LIST_REMOVE:
             onListRemoveRequest(s, msg);
+            break;
         case MessageType::REGISTER:
             onRegisterRequest(s, msg);
+            break;
     }
 }
 
