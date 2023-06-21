@@ -15,4 +15,5 @@ enum MessageType {
     STOCK_LIST = 0x12,
     LIST_ADD = 0x13, // add to a list
     LIST_REMOVE = 0x14, // remove from a list
+    REGISTER = 0x15, // register for a new account
 };

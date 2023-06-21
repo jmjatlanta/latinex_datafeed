@@ -44,6 +44,7 @@ file(GLOB src
     ${LATINEX_EXCHANGE_DIR}/src/order.cpp
     ${LATINEX_EXCHANGE_DIR}/src/logger.cpp
     ../db/db_connection.cpp
+    ../db/inversionista.cpp
     ../db/inversionista_identidad.cpp
     ../db/inversionista_watchlist.cpp
     ../db/valor.cpp
@@ -60,6 +61,7 @@ file(GLOB src
 add_executable(test_datafeed ${src} )
 
 target_include_directories( test_datafeed PRIVATE
+    ../rapidjson/include
     ../../fix8_install/include
     ../latinex_exchange/liquibook/src
     ../latinex_exchange/nasdaq_itch_ouch/include

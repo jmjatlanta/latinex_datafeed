@@ -42,6 +42,7 @@ add_executable(datafeed_server
     fix_client.cpp
     fix_session_client.cpp
     db/db_connection.cpp
+    db/inversionista.cpp
     db/inversionista_identidad.cpp
     db/inversionista_watchlist.cpp
     db/valor.cpp
@@ -67,6 +68,7 @@ add_executable(datafeed_server
 target_include_directories(datafeed_server PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../websocketpp
     ${CMAKE_CURRENT_BINARY_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/rapidjson/include
     ${Boost_INCLUDE_DIR}
     ${MYSQL_INCLUDE_DIR}
     ${MYSQL_DIR}/include/jdbc

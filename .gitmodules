@@ -4,3 +4,6 @@
 [submodule "latinex_exchange"]
 	path = latinex_exchange
 	url = git@github.com:/jmjatlanta/latinex_exchange
+[submodule "rapidjson"]
+	path = rapidjson
+	url = https://github.com/Tencent/rapidjson

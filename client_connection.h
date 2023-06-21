@@ -103,5 +103,7 @@ class client_connection
     void onStockListRequest(server* s, server::message_ptr msg);
     void onListAddRequest(server* s, server::message_ptr msg);
     void onListRemoveRequest(server* s, server::message_ptr msg);
+    void onRegisterRequest(server* s, server::message_ptr msg);
+    void kick(); // close the connection
 };
 

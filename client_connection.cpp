@@ -1,4 +1,5 @@
 #include "client_connection.h"
+#include "db/inversionista.h"
 #include "db/inversionista_identidad.h"
 #include "db/inversionista_watchlist.h"
 #include "db/valor.h"
@@ -17,6 +18,7 @@
 #include "order.pb.h"
 #include "message_type.h"
 #include "logger.h"
+#include "rapidjson/document.h"
 
 template<typename E>
 constexpr typename std::underlying_type<E>::type to_underlying(E e) noexcept {
@@ -78,21 +80,30 @@ void client_connection::on_message(server* s, server::message_ptr msg)
             break;
         case MessageType::LIST_REMOVE:
             onListRemoveRequest(s, msg);
+        case MessageType::REGISTER:
+            onRegisterRequest(s, msg);
     }
 }
 
 template<typename MSG>
-std::string serialize(const MSG& in, uint8_t type)
+std::string serialize(const MSG& in, MessageType type)
 {
     std::string to_be_sent;
     in.SerializeToString(&to_be_sent);
     std::vector<char> vec(to_be_sent.begin(), to_be_sent.end());
-    vec.insert(vec.begin(), type);
+    uint8_t t = to_underlying(type);
+    vec.insert(vec.begin(), t);
     return std::string(vec.begin(), vec.end());
 }
 
 void client_connection::onLoginRequest(server* s, server::message_ptr msg) 
 {
+    if (logged_in)
+    {
+        logger->error("client_connection", "onLoginRequest: already logged in as user " 
+                + std::to_string(user_id));
+        return kick();
+    }
     // parse the request (remove first byte)
     latinex::datafeed::LoginRequest login_msg 
             = convertMessage<latinex::datafeed::LoginRequest>(msg);
@@ -115,7 +126,7 @@ void client_connection::onLoginRequest(server* s, server::message_ptr msg)
         {
             loginResponse.set_response("Invalid Username/Password");
         }
-        s->send(get_hdl(), serialize(loginResponse, to_underlying(MessageType::LOGIN)), msg->get_opcode());
+        s->send(get_hdl(), serialize(loginResponse, MessageType::LOGIN), msg->get_opcode());
     } catch (const sql::SQLException& sqe) {
         logger->error("client_connection", "onLoginRequest: SQL Exception. Error code: "
                 + std::to_string(sqe.getErrorCode()));
@@ -128,7 +139,7 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
     if (!logged_in)
     {
         logger->debug(clazz, "onListRequest: not logged in");
-        return;
+        return kick();
     }
     // get the appropriate list (Portfolio or Watchlist)
     latinex::datafeed::ListRequest list_req
@@ -202,7 +213,7 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
                 new_entry->mutable_key()->assign( rs->getString("tipo"));
             }
         }
-        s->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST)), msg->get_opcode());
+        s->send(get_hdl(), serialize(resp, MessageType::LIST), msg->get_opcode());
     } catch (const sql::SQLException& sqe) {
         logger->error("client_connection", "onListRequest: SQLException. Error code " 
                 + std::to_string(sqe.getErrorCode()));
@@ -214,7 +225,7 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
     if (!logged_in)
     {
         logger->debug(clazz, "onOrderRequest: Not logged in");
-        return;
+        return kick();
     }
     latinex::datafeed::ActiveOrdersRequest req
             = convertMessage<latinex::datafeed::ActiveOrdersRequest>(msg);
@@ -250,7 +261,7 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
                 o->set_tif(latinex::datafeed::TIF::TIF_FOK);
         }
     }
-    s->send(get_hdl(), serialize(resp, to_underlying(MessageType::ORDER)), msg->get_opcode());
+    s->send(get_hdl(), serialize(resp, MessageType::ORDER), msg->get_opcode());
     } catch(const sql::SQLException& sqe) {
         logger->error("client_connection", "onActiveOrderList: SQLException with error code"
                 + std::to_string(sqe.getErrorCode()));
@@ -267,7 +278,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
     if (!logged_in)
     {
         logger->debug(clazz, "onSubscriptionRequest: Not logged in");
-        return;
+        return kick();
     }
     latinex::datafeed::SubscriptionRequest sub_req
             = convertMessage<latinex::datafeed::SubscriptionRequest>(msg);
@@ -285,7 +296,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
             sub_resp.set_id(sub_req.id());
             sub_resp.set_type(sub_req.type());
             sub_resp.set_result(true);
-            s->send(get_hdl(), serialize(sub_resp, to_underlying(MessageType::SUBSCRIPTION)), msg->get_opcode());
+            s->send(get_hdl(), serialize(sub_resp, MessageType::SUBSCRIPTION), msg->get_opcode());
             break;
         }
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_BAR:
@@ -322,7 +333,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
                         b.set_low(std::round(low * 100));
                         b.set_close(std::round(close * 100));
                         b.set_volume(bar->get_volume());
-                        s->send(get_hdl(), serialize(b, to_underlying(MessageType::BAR)), msg->get_opcode());
+                        s->send(get_hdl(), serialize(b, MessageType::BAR), msg->get_opcode());
                     }
                 }
                 latinex::datafeed::SubscriptionResponse sub_resp;
@@ -330,7 +341,7 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
                 sub_resp.set_type(sub_req.type());
                 sub_resp.set_key(symbol);
                 sub_resp.set_result(true);
-                s->send(get_hdl(), serialize(sub_resp, to_underlying(MessageType::SUBSCRIPTION)), msg->get_opcode());
+                s->send(get_hdl(), serialize(sub_resp, MessageType::SUBSCRIPTION), msg->get_opcode());
             } catch (const sql::SQLException& sqe) {
                 logger->error("client_connection", "onSubscriptionRequest: SQL Exception. Error code: "
                         + std::to_string(sqe.getErrorCode()));
@@ -361,10 +372,15 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
  */
 void client_connection::on_tick(const std::string& ticker, Price price)
 {
+    if (!logged_in)
+    {
+        logger->debug(clazz, "Attempted to send tick but not logged in");
+        return;
+    }
     latinex::datafeed::Tick tick;
     tick.set_symbol(ticker);
     tick.set_price(price);
-    srv->send(get_hdl(), serialize(tick, 0x05), websocketpp::frame::opcode::binary);
+    srv->send(get_hdl(), serialize(tick, MessageType::TICK), websocketpp::frame::opcode::binary);
 }
 
 /***
@@ -391,32 +407,32 @@ void client_connection::onStockRequest(server* s, server::message_ptr msg)
     if (!logged_in)
     {
         logger->debug(clazz, "onStockRequest: Not logged in");
-        return;
+        return kick();
     }
     latinex::datafeed::StockRequest req
             = convertMessage<latinex::datafeed::StockRequest>(msg);
     std::string ticker = req.ticker();
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     try {
-    std::string where = "WHERE ticker = '" + ticker + "'"; 
-    std::vector<std::shared_ptr<Valor> > stocks = Valor::select_multiple(where, conn);
-    latinex::datafeed::StockResponse resp;
-    resp.set_id(req.id());
-    if (stocks.size() > 0) {
-        auto valor = stocks[0];
-        resp.set_type(valor->get_tipo());
-        resp.set_expiry(valor->get_vencimiento());
-        resp.set_lastopen(valor->get_precio());
-        resp.set_lastclose(valor->get_precio());
-        resp.set_ticker(valor->get_ticker());
-        std::shared_ptr<Emisor> emisor = Emisor::select_one(valor->get_emisor_id(), conn);
-        if (emisor != nullptr) {
-            latinex::datafeed::Company* co = resp.mutable_company();
-            if (!build_company(valor->get_emisor_id(), conn, co))
-                resp.clear_company();
+        std::string where = "WHERE ticker = '" + ticker + "'"; 
+        std::vector<std::shared_ptr<Valor> > stocks = Valor::select_multiple(where, conn);
+        latinex::datafeed::StockResponse resp;
+        resp.set_id(req.id());
+        if (stocks.size() > 0) {
+            auto valor = stocks[0];
+            resp.set_type(valor->get_tipo());
+            resp.set_expiry(valor->get_vencimiento());
+            resp.set_lastopen(valor->get_precio());
+            resp.set_lastclose(valor->get_precio());
+            resp.set_ticker(valor->get_ticker());
+            std::shared_ptr<Emisor> emisor = Emisor::select_one(valor->get_emisor_id(), conn);
+            if (emisor != nullptr) {
+                latinex::datafeed::Company* co = resp.mutable_company();
+                if (!build_company(valor->get_emisor_id(), conn, co))
+                    resp.clear_company();
+            }
         }
-    }
-    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK)), websocketpp::frame::opcode::binary);
+        srv->send(get_hdl(), serialize(resp, MessageType::STOCK), websocketpp::frame::opcode::binary);
     } catch(const sql::SQLException& sqe) {
         logger->error("client_connection", "onStockRequest: SQL Exception: " + std::to_string(sqe.getErrorCode()));
     }
@@ -481,7 +497,7 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     if (!logged_in)
     {
         logger->debug(clazz, "onOrderRequest: Not logged in");
-        return;
+        return kick();
     }
     latinex::datafeed::Order req
             = convertMessage<latinex::datafeed::Order>(msg);
@@ -540,7 +556,7 @@ void client_connection::onOrderRequest(server* s, server::message_ptr msg)
     req.set_id(ord.get_id());
     req.set_status("submitted");
     // transmit protobuf order back to client
-    s->send(get_hdl(), serialize(req, to_underlying(MessageType::INDIVIDUAL_ORDER)), websocketpp::frame::opcode::binary);
+    s->send(get_hdl(), serialize(req, MessageType::INDIVIDUAL_ORDER), websocketpp::frame::opcode::binary);
 }
 
 latinex::datafeed::Account build_account(std::shared_ptr<Account> dbAcct, std::shared_ptr<DbConnection> conn,
@@ -571,7 +587,7 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
     if (!logged_in)
     {
         logger->debug(clazz, "onAccountRequest: Not logged in");
-        return;
+        return kick();
     }
     latinex::datafeed::AccountRequest req
             = convertMessage<latinex::datafeed::AccountRequest>(msg);
@@ -588,7 +604,7 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
             build_account(dbAcct, conn, *protoAccount);
         }
         resp.set_id(req.id());
-        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::ACCOUNT)), websocketpp::frame::opcode::binary);
+        srv->send(get_hdl(), serialize(resp, MessageType::ACCOUNT), websocketpp::frame::opcode::binary);
     } catch (sql::SQLException& sqe) {
         logger->error("client_connection", "onAccountRequest: SQL Exception: "
                 + std::to_string(sqe.getErrorCode()));
@@ -640,6 +656,11 @@ latinex::datafeed::OrderType get_order_type(const std::string& in)
  */
 void client_connection::onOrderUpdate(std::shared_ptr<Order> dbOrder)
 {
+    if (!logged_in)
+    {
+        logger->debug(clazz, "onOrderUpdate: not logged in");
+        return kick();
+    }
     latinex::datafeed::Order protoOrder;
     protoOrder.set_account_id(dbOrder->get_account_id());
     protoOrder.set_cl_ord_id(dbOrder->get_cl_ord_id());
@@ -664,6 +685,11 @@ void client_connection::onOrderUpdate(std::shared_ptr<Order> dbOrder)
 
 void client_connection::onAccountUpdate(std::shared_ptr<Account> dbAccount)
 {
+    if (!logged_in)
+    {
+        logger->debug(clazz, "onAccountUpdate: not logged in");
+        return;
+    }
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     try {
         latinex::datafeed::Account protoAccount;
@@ -682,6 +708,11 @@ void client_connection::onAccountUpdate(std::shared_ptr<Account> dbAccount)
  */
 void client_connection::onStockListRequest(server* srv, server::message_ptr msg)
 {
+    if (!logged_in)
+    {
+        logger->debug(clazz, "onStockListRequest: not logged in");
+        return kick();
+    }
     latinex::datafeed::StockListRequest req
             = convertMessage<latinex::datafeed::StockListRequest>(msg);
     // get search criteria
@@ -739,7 +770,7 @@ void client_connection::onStockListRequest(server* srv, server::message_ptr msg)
                 stockResponse->clear_company();
             // TODO: Get last open/close
         }
-        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::STOCK_LIST)), 
+        srv->send(get_hdl(), serialize(resp, MessageType::STOCK_LIST), 
                 websocketpp::frame::opcode::BINARY);
     } catch (const sql::SQLException& sqe) {
         logger->error("client_connection", "onStockListRequest: SQL Error: "
@@ -752,7 +783,7 @@ void client_connection::onListAddRequest(server* srv, server::message_ptr msg)
     if (!logged_in)
     {
         logger->debug("client_connection", "onListAddRequest: not logged in");
-        return;
+        return kick();
     }
     latinex::datafeed::ListAddRequest req
         = convertMessage<latinex::datafeed::ListAddRequest>(msg);
@@ -774,19 +805,19 @@ void client_connection::onListAddRequest(server* srv, server::message_ptr msg)
                     + std::to_string(sqe.getErrorCode()));
             resp.set_result_code(sqe.getErrorCode());
             resp.set_result_message("Database Exception");
-            srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_ADD)),
+            srv->send(get_hdl(), serialize(resp, MessageType::LIST_ADD),
                     websocketpp::frame::opcode::BINARY);
             return;
         }
         resp.set_result_code(0);
         resp.set_result_message("success");
-        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_ADD)),
+        srv->send(get_hdl(), serialize(resp, MessageType::LIST_ADD),
                 websocketpp::frame::opcode::BINARY);
         return;
     }
     resp.set_result_code(1);
     resp.set_result_message("Invalid List Type");
-    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_ADD)),
+    srv->send(get_hdl(), serialize(resp, MessageType::LIST_ADD),
             websocketpp::frame::opcode::BINARY);
 }
 
@@ -795,7 +826,7 @@ void client_connection::onListRemoveRequest(server* srv, server::message_ptr msg
     if (!logged_in)
     {
         logger->debug("client_connection", "onListRemoveRequest: not logged in");
-        return;
+        return kick();
     }
     latinex::datafeed::ListRemoveRequest req
         = convertMessage<latinex::datafeed::ListRemoveRequest>(msg);
@@ -818,7 +849,7 @@ void client_connection::onListRemoveRequest(server* srv, server::message_ptr msg
                         + std::to_string(req.entry().value()));
                 resp.set_result_code(2);
                 resp.set_result_message("Record Not Deleted");
-                srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
+                srv->send(get_hdl(), serialize(resp, MessageType::LIST_REMOVE),
                         websocketpp::frame::opcode::BINARY);
                 return;
             }
@@ -827,18 +858,100 @@ void client_connection::onListRemoveRequest(server* srv, server::message_ptr msg
                     + std::to_string(sqe.getErrorCode()));
             resp.set_result_code(sqe.getErrorCode());
             resp.set_result_message("Database Exception");
-            srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
+            srv->send(get_hdl(), serialize(resp, MessageType::LIST_REMOVE),
                     websocketpp::frame::opcode::BINARY);
             return;
         }
         resp.set_result_code(0);
         resp.set_result_message("success");
-        srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
+        srv->send(get_hdl(), serialize(resp, MessageType::LIST_REMOVE),
                 websocketpp::frame::opcode::BINARY);
         return;
     }
     resp.set_result_code(1);
     resp.set_result_message("Invalid List Type");
-    srv->send(get_hdl(), serialize(resp, to_underlying(MessageType::LIST_REMOVE)),
+    srv->send(get_hdl(), serialize(resp, MessageType::LIST_REMOVE),
             websocketpp::frame::opcode::BINARY);
+}
+
+void client_connection::kick() 
+{
+    // TODO: kick the connection
+}
+void client_connection::onRegisterRequest(server* srv, server::message_ptr msg)
+{
+    // should not be logged in
+    if (logged_in)
+    {
+        logger->debug(clazz, "onRegisterRequest: already logged in!");
+        return kick();
+    }
+    latinex::datafeed::RegisterRequest req = convertMessage<latinex::datafeed::RegisterRequest>(msg);
+    latinex::datafeed::RegisterResponse resp;
+    resp.set_id(req.id());
+    // should not already be registered with email address
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    try {
+        std::string where = "WHERE `username` = '" + req.username() + "'";
+        std::shared_ptr<Inversionista_identidad> test = Inversionista_identidad::select_one(where, conn);
+        if (test != nullptr)
+        {
+            resp.set_response_code(1);
+            resp.set_response_message("email_address_exists");
+            srv->send(get_hdl(), serialize(resp, MessageType::REGISTER), websocketpp::frame::opcode::BINARY);
+            return;
+        }
+        // add the necessary db records
+        rapidjson::Document doc;
+        doc.Parse(req.json().c_str());
+        if (doc.HasParseError() 
+                || !doc.HasMember("cedula")
+                || !doc.HasMember("first_name")
+                || !doc.HasMember("last_name")) 
+        {
+            resp.set_response_code(2);
+            resp.set_response_message("invalid_json");
+            srv->send(get_hdl(), serialize(resp, MessageType::REGISTER), websocketpp::frame::opcode::BINARY);
+            return;
+        }
+        std::string cedula = doc["cedula"].GetString();
+        std::string nombre = doc["first_name"].GetString();
+        if (!nombre.empty())
+            nombre.append(" ");
+        nombre.append(doc["last_name"].GetString());
+        Inversionista inversionista;
+        inversionista.set_cedula(cedula);
+        inversionista.set_inversionista_status_id(1);
+        inversionista.set_miembro_id(1);
+        inversionista.set_nombre(nombre);
+        inversionista.set_representante_id(1);
+        inversionista.save(conn);
+        if (inversionista.get_id() == 0)
+        {
+            resp.set_response_code(3);
+            resp.set_response_message("error_saving_investor");
+            srv->send(get_hdl(), serialize(resp, MessageType::REGISTER), websocketpp::frame::opcode::BINARY);
+            return;
+        }
+        Inversionista_identidad id;
+        id.set_inversionista_id(inversionista.get_id());
+        id.set_username(req.username());
+        id.set_password(req.password());
+        id.save(conn);
+        if (id.get_id() == 0)
+        {
+            resp.set_response_code(4);
+            resp.set_response_message("error_saving_investor_identity");
+            srv->send(get_hdl(), serialize(resp, MessageType::REGISTER), websocketpp::frame::opcode::BINARY);
+            return;
+        }
+        resp.set_response_code(0);
+        resp.set_response_message("success");
+        srv->send(get_hdl(), serialize(resp, MessageType::REGISTER), websocketpp::frame::opcode::BINARY);
+    } catch (const sql::SQLException sqe) {
+        resp.set_response_code(sqe.getErrorCode());
+        resp.set_response_message("database_error");
+        srv->send(get_hdl(), serialize(resp, MessageType::REGISTER), websocketpp::frame::opcode::BINARY);
+    }
+    return;
 }

@@ -11,3 +11,16 @@ message LoginResponse {
     string response = 1;
 }
 
+message RegisterRequest {
+    uint32 id = 1;
+    string username = 2;
+    string password = 3;
+    string json = 4;
+}
+
+message RegisterResponse {
+    uint32 id = 1;
+    uint32 response_code = 2;
+    string response_message = 3;
+}
+    
