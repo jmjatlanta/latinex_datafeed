@@ -4,7 +4,7 @@
 #include "../build/login.pb.h"
 #include "../build/stock.pb.h"
 #include "../build/lists.pb.h"
-#include "datafeed_websocket_client.h"
+#include "../datafeed_websocket_client.h"
 
 class MyDatafeedListener : public DatafeedWebsocketListener
 {
@@ -22,6 +22,8 @@ class MyDatafeedListener : public DatafeedWebsocketListener
         latestListResponse = resp;
         numCalls++;
     }
+
+    void onRegisterResponse(const latinex::datafeed::RegisterResponse& resp) override {}
 
     uint32_t numCalls = 0;
     latinex::datafeed::StockListResponse latestStockListResponse;

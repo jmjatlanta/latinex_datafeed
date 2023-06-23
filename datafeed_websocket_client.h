@@ -1,8 +1,9 @@
 #pragma once
 
-#include "../message_type.h"
-#include "../build/stock.pb.h"
-#include "../build/lists.pb.h"
+#include "message_type.h"
+#include "build/stock.pb.h"
+#include "build/lists.pb.h"
+#include "build/login.pb.h"
 #include "logger.h"
 #include <websocketpp/config/asio_no_tls_client.hpp>
 #include <websocketpp/client.hpp>
@@ -17,6 +18,7 @@ class DatafeedWebsocketListener
     public:
     virtual void onStockListResponse(const latinex::datafeed::StockListResponse& resp) = 0;
     virtual void onListResponse(const latinex::datafeed::ListResponse& resp) = 0;
+    virtual void onRegisterResponse(const latinex::datafeed::RegisterResponse& resp) = 0;
 };
 
 class DatafeedWebsocketClient
@@ -24,7 +26,8 @@ class DatafeedWebsocketClient
     public:
     DatafeedWebsocketClient(const std::string& url);
     ~DatafeedWebsocketClient();
-    void send(const std::string& in);
+    bool isConnected();
+    bool send(const std::string& in);
 
     template <typename MSG>
     static std::string serialize(const MSG &in, uint8_t type)
@@ -50,4 +53,11 @@ class DatafeedWebsocketClient
     static uint32_t counter;
     latinex::Logger* logger;
     DatafeedWebsocketListener* listener = nullptr;
+    enum class ConnectionStatus {
+        UNKNOWN,
+        STARTING,
+        STARTED,
+        LOGGED_IN,
+    };
+    ConnectionStatus status = ConnectionStatus::UNKNOWN;
 };

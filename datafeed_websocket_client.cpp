@@ -25,6 +25,7 @@ DatafeedWebsocketClient::DatafeedWebsocketClient(const std::string &url)
         throw std::invalid_argument(ec.message());
     }
     c.connect(conn);
+    status = ConnectionStatus::STARTING;
     run_thread = std::thread(&client::run, &c);
 }
 
@@ -37,9 +38,22 @@ DatafeedWebsocketClient::~DatafeedWebsocketClient() {
         run_thread.join();
 }
 
-void DatafeedWebsocketClient::send(const std::string &in)
+bool DatafeedWebsocketClient::isConnected() 
 {
-    c.send(conn,  in, websocketpp::frame::opcode::binary);
+    return status == ConnectionStatus::STARTING
+            || status == ConnectionStatus::STARTED
+            || status == ConnectionStatus::LOGGED_IN;
+}
+bool DatafeedWebsocketClient::send(const std::string &in)
+{
+    try {
+        c.send(conn,  in, websocketpp::frame::opcode::binary);
+        logger->debug("DatafeedWebsocketClient", "successfully sent message");
+        return true;
+    } catch (const std::exception& e) {
+        logger->error("DatafeedWebsocketClient", std::string("websocket connection threw error ") + e.what());
+    }
+    return false;
 }
 
 std::string DatafeedWebsocketClient::removeFirstByte(const std::string& in)
@@ -68,6 +82,13 @@ void DatafeedWebsocketClient::on_message(client *c, websocketpp::connection_hdl 
                 latinex::datafeed::ListResponse resp;
                 resp.ParseFromString( removeFirstByte(data) );
                 listener->onListResponse(resp);
+                break;
+            }
+            case MessageType::REGISTER:
+            {
+                latinex::datafeed::RegisterResponse resp;
+                resp.ParseFromString( removeFirstByte(data) );
+                listener->onRegisterResponse(resp);
                 break;
             }
         }
