@@ -406,6 +406,7 @@ void client_connection::on_tick(const std::string& ticker, Price price)
     tick.set_id(get_ticker_id(ticker));
     tick.set_symbol(ticker);
     tick.set_price(price);
+    logger->debug("client_connection", "on_tick called for ticker " + ticker + " at price " + std::to_string(price));
     srv->send(get_hdl(), serialize(tick, MessageType::TICK), websocketpp::frame::opcode::binary);
 }
 
