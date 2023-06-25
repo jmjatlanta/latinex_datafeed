@@ -3,7 +3,7 @@
 
 std::string Valor::select_statement = "SELECT `id`, `ticker`, `tipo`, `vencimiento`, `precio`, `emisor_id` FROM `valor` ";
 std::string Valor::insert_statement = "INSERT INTO `valor` (`ticker`, `tipo`, `vencimiento`, `precio`, `emisor_id`) VALUES (?, ?, ?, ?, ?)";
-std::string Valor::update_statement = "UPDATE `valor` set ticker = ?, tipo = ?, vencimiento = ?, precio = ?, emisor_id = ? WHERE id = ?";
+std::string Valor::update_statement = "UPDATE `valor` set `ticker` = ?, `tipo` = ?, `vencimiento` = ?, `precio` = ?, `emisor_id` = ? WHERE id = ?";
 
 Valor::Valor()
 { }
@@ -45,6 +45,14 @@ bool Valor::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Valor::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `valor` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

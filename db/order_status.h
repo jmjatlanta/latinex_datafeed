@@ -24,6 +24,7 @@ class Order_status : public DbTable
     bool set_description(const std::string& in) { return set_value(description, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Order_status> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Order_status> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

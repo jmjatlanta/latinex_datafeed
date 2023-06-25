@@ -22,6 +22,7 @@ class Inversionista_status : public DbTable
     bool set_desc(const std::string& in) { return set_value(desc, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Inversionista_status> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Inversionista_status> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

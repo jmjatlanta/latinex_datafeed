@@ -20,6 +20,10 @@ class Representante : public DbTable
     uint64_t get_id() const { return id; }
     std::string get_nombre() const { return nombre; }
     bool set_nombre(const std::string& in) { return set_value(nombre, in); }
+    std::string get_apellido() const { return apellido; }
+    bool set_apellido(const std::string& in) { return set_value(apellido, in); }
+    std::string get_contrasena() const { return contrasena; }
+    bool set_contrasena(const std::string& in) { return set_value(contrasena, in); }
     std::string get_telefono() const { return telefono; }
     bool set_telefono(const std::string& in) { return set_value(telefono, in); }
     std::string get_fax() const { return fax; }
@@ -32,6 +36,7 @@ class Representante : public DbTable
     bool set_miembro_id(uint64_t in) { return set_value(miembro_id, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Representante> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Representante> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);
@@ -40,6 +45,8 @@ class Representante : public DbTable
     private:
     uint64_t id = 0;
     std::string nombre = "";
+    std::string apellido = "";
+    std::string contrasena = "";
     std::string telefono = "";
     std::string fax = "";
     std::string correo_electronico = "";

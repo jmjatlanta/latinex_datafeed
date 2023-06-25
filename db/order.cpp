@@ -3,7 +3,7 @@
 
 std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id` FROM `order` ";
 std::string Order::insert_statement = "INSERT INTO `order` (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-std::string Order::update_statement = "UPDATE `order` set cl_ord_id = ?, quantity = ?, type = ?, tif = ?, remaining_qty = ?, limit_price = ?, stop_price = ?, valor_id = ?, account_id = ?, side = ?, order_status_id = ? WHERE id = ?";
+std::string Order::update_statement = "UPDATE `order` set `cl_ord_id` = ?, `quantity` = ?, `type` = ?, `tif` = ?, `remaining_qty` = ?, `limit_price` = ?, `stop_price` = ?, `valor_id` = ?, `account_id` = ?, `side` = ?, `order_status_id` = ? WHERE id = ?";
 
 Order::Order()
 { }
@@ -57,6 +57,14 @@ bool Order::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Order::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `order` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

@@ -3,7 +3,7 @@
 
 std::string Miembro::select_statement = "SELECT `id`, `puesto`, `telefono`, `fax`, `sitio_web`, `direccion`, `latinex_url`, `logo_url` FROM `miembro` ";
 std::string Miembro::insert_statement = "INSERT INTO `miembro` (`puesto`, `telefono`, `fax`, `sitio_web`, `direccion`, `latinex_url`, `logo_url`) VALUES (?, ?, ?, ?, ?, ?, ?)";
-std::string Miembro::update_statement = "UPDATE `miembro` set puesto = ?, telefono = ?, fax = ?, sitio_web = ?, direccion = ?, latinex_url = ?, logo_url = ? WHERE id = ?";
+std::string Miembro::update_statement = "UPDATE `miembro` set `puesto` = ?, `telefono` = ?, `fax` = ?, `sitio_web` = ?, `direccion` = ?, `latinex_url` = ?, `logo_url` = ? WHERE id = ?";
 
 Miembro::Miembro()
 { }
@@ -49,6 +49,14 @@ bool Miembro::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Miembro::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `miembro` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

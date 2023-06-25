@@ -30,6 +30,7 @@ class Portfolio_entry : public DbTable
     bool set_net_price(uint64_t in) { return set_value(net_price, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Portfolio_entry> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Portfolio_entry> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

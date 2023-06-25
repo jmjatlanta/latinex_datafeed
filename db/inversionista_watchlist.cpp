@@ -3,7 +3,7 @@
 
 std::string Inversionista_watchlist::select_statement = "SELECT `id`, `valor_id`, `inversionista_id` FROM `inversionista_watchlist` ";
 std::string Inversionista_watchlist::insert_statement = "INSERT INTO `inversionista_watchlist` (`valor_id`, `inversionista_id`) VALUES (?, ?)";
-std::string Inversionista_watchlist::update_statement = "UPDATE `inversionista_watchlist` set valor_id = ?, inversionista_id = ? WHERE id = ?";
+std::string Inversionista_watchlist::update_statement = "UPDATE `inversionista_watchlist` set `valor_id` = ?, `inversionista_id` = ? WHERE id = ?";
 
 Inversionista_watchlist::Inversionista_watchlist()
 { }

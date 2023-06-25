@@ -1,9 +1,9 @@
 #include "representante.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Representante::select_statement = "SELECT `id`, `nombre`, `telefono`, `fax`, `correo_electronico`, `tipo`, `miembro_id` FROM `representante` ";
-std::string Representante::insert_statement = "INSERT INTO `representante` (`nombre`, `telefono`, `fax`, `correo_electronico`, `tipo`, `miembro_id`) VALUES (?, ?, ?, ?, ?, ?)";
-std::string Representante::update_statement = "UPDATE `representante` set nombre = ?, telefono = ?, fax = ?, correo_electronico = ?, tipo = ?, miembro_id = ? WHERE id = ?";
+std::string Representante::select_statement = "SELECT `id`, `nombre`, `apellido`, `contrasena`, `telefono`, `fax`, `correo_electronico`, `tipo`, `miembro_id` FROM `representante` ";
+std::string Representante::insert_statement = "INSERT INTO `representante` (`nombre`, `apellido`, `contrasena`, `telefono`, `fax`, `correo_electronico`, `tipo`, `miembro_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+std::string Representante::update_statement = "UPDATE `representante` set `nombre` = ?, `apellido` = ?, `contrasena` = ?, `telefono` = ?, `fax` = ?, `correo_electronico` = ?, `tipo` = ?, `miembro_id` = ? WHERE id = ?";
 
 Representante::Representante()
 { }
@@ -12,6 +12,8 @@ Representante::Representante(const sql::ResultSet& rs) : Representante()
 {
     id = rs.getInt("id");
     nombre = rs.getString("nombre");
+    apellido = rs.getString("apellido");
+    contrasena = rs.getString("contrasena");
     telefono = rs.getString("telefono");
     fax = rs.getString("fax");
     correo_electronico = rs.getString("correo_electronico");
@@ -30,14 +32,16 @@ bool Representante::save(std::shared_ptr<DbConnection> conn)
     else
         prepStmt = std::shared_ptr<sql::PreparedStatement>(conn->prepareStatement(update_statement));
     prepStmt->setString(1, nombre);
-    prepStmt->setString(2, telefono);
-    prepStmt->setString(3, fax);
-    prepStmt->setString(4, correo_electronico);
-    prepStmt->setString(5, tipo);
-    prepStmt->setInt(6, miembro_id);
+    prepStmt->setString(2, apellido);
+    prepStmt->setString(3, contrasena);
+    prepStmt->setString(4, telefono);
+    prepStmt->setString(5, fax);
+    prepStmt->setString(6, correo_electronico);
+    prepStmt->setString(7, tipo);
+    prepStmt->setInt(8, miembro_id);
 
     if (id != 0)
-         prepStmt->setInt(7, id);
+         prepStmt->setInt(9, id);
     DbTable::Save(prepStmt);
     is_dirty = false;
     if (id == 0)
@@ -47,6 +51,14 @@ bool Representante::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Representante::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `representante` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

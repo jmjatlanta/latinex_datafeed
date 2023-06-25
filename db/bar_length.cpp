@@ -3,7 +3,7 @@
 
 std::string Bar_length::select_statement = "SELECT `id`, `nombre`, `breve` FROM `bar_length` ";
 std::string Bar_length::insert_statement = "INSERT INTO `bar_length` (`nombre`, `breve`) VALUES (?, ?)";
-std::string Bar_length::update_statement = "UPDATE `bar_length` set nombre = ?, breve = ? WHERE id = ?";
+std::string Bar_length::update_statement = "UPDATE `bar_length` set `nombre` = ?, `breve` = ? WHERE id = ?";
 
 Bar_length::Bar_length()
 { }
@@ -39,6 +39,14 @@ bool Bar_length::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Bar_length::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `bar_length` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

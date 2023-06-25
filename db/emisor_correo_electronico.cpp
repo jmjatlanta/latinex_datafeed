@@ -3,7 +3,7 @@
 
 std::string Emisor_correo_electronico::select_statement = "SELECT `id`, `nombre`, `correo_electronico`, `tipo`, `emisor_id` FROM `emisor_correo_electronico` ";
 std::string Emisor_correo_electronico::insert_statement = "INSERT INTO `emisor_correo_electronico` (`nombre`, `correo_electronico`, `tipo`, `emisor_id`) VALUES (?, ?, ?, ?)";
-std::string Emisor_correo_electronico::update_statement = "UPDATE `emisor_correo_electronico` set nombre = ?, correo_electronico = ?, tipo = ?, emisor_id = ? WHERE id = ?";
+std::string Emisor_correo_electronico::update_statement = "UPDATE `emisor_correo_electronico` set `nombre` = ?, `correo_electronico` = ?, `tipo` = ?, `emisor_id` = ? WHERE id = ?";
 
 Emisor_correo_electronico::Emisor_correo_electronico()
 { }
@@ -43,6 +43,14 @@ bool Emisor_correo_electronico::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Emisor_correo_electronico::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `emisor_correo_electronico` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

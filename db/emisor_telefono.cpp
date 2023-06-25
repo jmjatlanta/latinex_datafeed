@@ -3,7 +3,7 @@
 
 std::string Emisor_telefono::select_statement = "SELECT `id`, `tipo`, `telefono`, `emisor_id` FROM `emisor_telefono` ";
 std::string Emisor_telefono::insert_statement = "INSERT INTO `emisor_telefono` (`tipo`, `telefono`, `emisor_id`) VALUES (?, ?, ?)";
-std::string Emisor_telefono::update_statement = "UPDATE `emisor_telefono` set tipo = ?, telefono = ?, emisor_id = ? WHERE id = ?";
+std::string Emisor_telefono::update_statement = "UPDATE `emisor_telefono` set `tipo` = ?, `telefono` = ?, `emisor_id` = ? WHERE id = ?";
 
 Emisor_telefono::Emisor_telefono()
 { }
@@ -41,6 +41,14 @@ bool Emisor_telefono::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Emisor_telefono::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `emisor_telefono` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

@@ -3,7 +3,7 @@
 
 std::string Account::select_statement = "SELECT `id`, `desc`, `balance`, `available_balance`, `inversionista_id` FROM `account` ";
 std::string Account::insert_statement = "INSERT INTO `account` (`desc`, `balance`, `available_balance`, `inversionista_id`) VALUES (?, ?, ?, ?)";
-std::string Account::update_statement = "UPDATE `account` set desc = ?, balance = ?, available_balance = ?, inversionista_id = ? WHERE id = ?";
+std::string Account::update_statement = "UPDATE `account` set `desc` = ?, `balance` = ?, `available_balance` = ?, `inversionista_id` = ? WHERE id = ?";
 
 Account::Account()
 { }
@@ -43,6 +43,14 @@ bool Account::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Account::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `account` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

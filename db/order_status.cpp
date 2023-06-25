@@ -3,7 +3,7 @@
 
 std::string Order_status::select_statement = "SELECT `id`, `fix_id`, `description` FROM `order_status` ";
 std::string Order_status::insert_statement = "INSERT INTO `order_status` (`fix_id`, `description`) VALUES (?, ?)";
-std::string Order_status::update_statement = "UPDATE `order_status` set fix_id = ?, description = ? WHERE id = ?";
+std::string Order_status::update_statement = "UPDATE `order_status` set `fix_id` = ?, `description` = ? WHERE id = ?";
 
 Order_status::Order_status()
 { }
@@ -39,6 +39,14 @@ bool Order_status::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Order_status::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `order_status` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

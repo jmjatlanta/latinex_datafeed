@@ -3,7 +3,7 @@
 
 std::string Portfolio_entry::select_statement = "SELECT `id`, `quantity`, `valor_id`, `account_id`, `total_price`, `net_price` FROM `portfolio_entry` ";
 std::string Portfolio_entry::insert_statement = "INSERT INTO `portfolio_entry` (`quantity`, `valor_id`, `account_id`, `total_price`, `net_price`) VALUES (?, ?, ?, ?, ?)";
-std::string Portfolio_entry::update_statement = "UPDATE `portfolio_entry` set quantity = ?, valor_id = ?, account_id = ?, total_price = ?, net_price = ? WHERE id = ?";
+std::string Portfolio_entry::update_statement = "UPDATE `portfolio_entry` set `quantity` = ?, `valor_id` = ?, `account_id` = ?, `total_price` = ?, `net_price` = ? WHERE id = ?";
 
 Portfolio_entry::Portfolio_entry()
 { }
@@ -45,6 +45,14 @@ bool Portfolio_entry::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Portfolio_entry::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `portfolio_entry` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

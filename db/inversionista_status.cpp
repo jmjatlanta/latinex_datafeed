@@ -3,7 +3,7 @@
 
 std::string Inversionista_status::select_statement = "SELECT `id`, `desc` FROM `inversionista_status` ";
 std::string Inversionista_status::insert_statement = "INSERT INTO `inversionista_status` (`desc`) VALUES (?)";
-std::string Inversionista_status::update_statement = "UPDATE `inversionista_status` set desc = ? WHERE id = ?";
+std::string Inversionista_status::update_statement = "UPDATE `inversionista_status` set `desc` = ? WHERE id = ?";
 
 Inversionista_status::Inversionista_status()
 { }
@@ -37,6 +37,14 @@ bool Inversionista_status::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Inversionista_status::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `inversionista_status` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

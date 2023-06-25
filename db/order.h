@@ -42,6 +42,7 @@ class Order : public DbTable
     bool set_order_status_id(uint64_t in) { return set_value(order_status_id, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Order> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Order> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

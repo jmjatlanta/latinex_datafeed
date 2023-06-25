@@ -3,7 +3,7 @@
 
 std::string Inversionista_identidad::select_statement = "SELECT `id`, `username`, `password`, `inversionista_id` FROM `inversionista_identidad` ";
 std::string Inversionista_identidad::insert_statement = "INSERT INTO `inversionista_identidad` (`username`, `password`, `inversionista_id`) VALUES (?, ?, ?)";
-std::string Inversionista_identidad::update_statement = "UPDATE `inversionista_identidad` set username = ?, password = ?, inversionista_id = ? WHERE id = ?";
+std::string Inversionista_identidad::update_statement = "UPDATE `inversionista_identidad` set `username` = ?, `password` = ?, `inversionista_id` = ? WHERE id = ?";
 
 Inversionista_identidad::Inversionista_identidad()
 { }
@@ -41,6 +41,14 @@ bool Inversionista_identidad::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Inversionista_identidad::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `inversionista_identidad` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

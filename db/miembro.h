@@ -34,6 +34,7 @@ class Miembro : public DbTable
     bool set_logo_url(const std::string& in) { return set_value(logo_url, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Miembro> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Miembro> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

@@ -24,6 +24,7 @@ class Bar_length : public DbTable
     bool set_breve(const std::string& in) { return set_value(breve, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Bar_length> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Bar_length> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

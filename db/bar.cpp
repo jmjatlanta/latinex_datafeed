@@ -3,7 +3,7 @@
 
 std::string Bar::select_statement = "SELECT `id`, `start`, `open`, `high`, `low`, `close`, `volume`, `valor_id`, `bar_length_id` FROM `bar` ";
 std::string Bar::insert_statement = "INSERT INTO `bar` (`start`, `open`, `high`, `low`, `close`, `volume`, `valor_id`, `bar_length_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-std::string Bar::update_statement = "UPDATE `bar` set start = ?, open = ?, high = ?, low = ?, close = ?, volume = ?, valor_id = ?, bar_length_id = ? WHERE id = ?";
+std::string Bar::update_statement = "UPDATE `bar` set `start` = ?, `open` = ?, `high` = ?, `low` = ?, `close` = ?, `volume` = ?, `valor_id` = ?, `bar_length_id` = ? WHERE id = ?";
 
 Bar::Bar()
 { }
@@ -51,6 +51,14 @@ bool Bar::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Bar::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `bar` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

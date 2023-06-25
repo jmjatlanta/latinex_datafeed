@@ -3,7 +3,7 @@
 
 std::string Tick::select_statement = "SELECT `id`, `precio`, `valor_id` FROM `tick` ";
 std::string Tick::insert_statement = "INSERT INTO `tick` (`precio`, `valor_id`) VALUES (?, ?)";
-std::string Tick::update_statement = "UPDATE `tick` set precio = ?, valor_id = ? WHERE id = ?";
+std::string Tick::update_statement = "UPDATE `tick` set `precio` = ?, `valor_id` = ? WHERE id = ?";
 
 Tick::Tick()
 { }
@@ -39,6 +39,14 @@ bool Tick::save(std::shared_ptr<DbConnection> conn)
         if (rs->next())
             this->id = rs->getInt(1);
     }
+    return true;
+}
+
+bool Tick::remove(std::shared_ptr<DbConnection> conn)
+{
+    std::string sql = "DELETE FROM `tick` WHERE id = " + std::to_string(id);
+    std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+    stmt->execute(sql);
     return true;
 }
 

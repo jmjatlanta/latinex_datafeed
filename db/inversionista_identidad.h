@@ -26,6 +26,7 @@ class Inversionista_identidad : public DbTable
     bool set_inversionista_id(uint64_t in) { return set_value(inversionista_id, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Inversionista_identidad> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Inversionista_identidad> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

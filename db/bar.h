@@ -36,6 +36,7 @@ class Bar : public DbTable
     bool set_bar_length_id(uint64_t in) { return set_value(bar_length_id, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Bar> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Bar> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);

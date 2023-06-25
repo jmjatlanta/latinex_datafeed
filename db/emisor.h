@@ -34,6 +34,7 @@ class Emisor : public DbTable
     bool set_sector(const std::string& in) { return set_value(sector, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
+    bool remove(std::shared_ptr<DbConnection> conn);
 
     static std::vector<std::shared_ptr<Emisor> > select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn);
     static std::shared_ptr<Emisor> select_one(uint64_t key, std::shared_ptr<DbConnection> conn);
