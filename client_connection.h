@@ -91,6 +91,7 @@ class client_connection
     datafeed_server* datafeedServer = nullptr;
     server* srv;
     latinex::Logger* logger = nullptr;
+    std::map<std::string, uint64_t> ticker_id_cache;
 
     private:
     void onLoginRequest(server* s, server::message_ptr msg);
@@ -105,5 +106,11 @@ class client_connection
     void onListRemoveRequest(server* s, server::message_ptr msg);
     void onRegisterRequest(server* s, server::message_ptr msg);
     void kick(); // close the connection
+    /***
+     * Get the id of a valor (stock)
+     * @param ticker the ticker
+     * @return the primary key of the valor table
+     */
+    uint64_t get_ticker_id(const std::string& ticker);
 };
 

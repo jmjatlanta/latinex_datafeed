@@ -5,10 +5,14 @@ package latinex.datafeed;
 message LoginRequest {
     string username = 1;
     string password = 2;
+    string client_version = 3;
 }
 
 message LoginResponse {
     string response = 1;
+    string server_version = 2;
+    string minimum_client_version = 3;
+    string latest_client_version = 4;
 }
 
 message RegisterRequest {

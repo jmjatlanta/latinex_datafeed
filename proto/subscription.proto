@@ -38,7 +38,7 @@ message SubscriptionResponse {
 }
 
 message Tick {
-    int32 id = 1;
+    int32 id = 1; /* this is the stock id, not the subscription id */
     string symbol = 2;
     uint32 price = 3;
     uint32 quantity = 4;

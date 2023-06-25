@@ -165,6 +165,7 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
                 auto new_entry = resp.add_entries();
                 new_entry->mutable_key()->assign(val->get_ticker());
                 new_entry->set_value(rec->get_id());
+                new_entry->set_extra_key(val->get_id());
             }
         }
         if (list_req.type() == latinex::datafeed::ListType::LIST_TYPE_PORTFOLIO)
@@ -368,6 +369,24 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
     }
 }
 
+uint64_t client_connection::get_ticker_id(const std::string& ticker)
+{
+    auto pos = ticker_id_cache.find(ticker);
+    if (pos == ticker_id_cache.end()) {
+        std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+        std::string where = "WHERE ticker = '" + ticker + "'";
+        std::shared_ptr<Valor> stock = Valor::select_one(where, conn);
+        if (stock != nullptr)
+        {
+            ticker_id_cache.try_emplace(ticker, stock->get_id());
+            return stock->get_id();
+        }
+    }
+    else
+        return (*pos).second;
+    return 0;
+}
+
 /****
  * TickListener<Price> implementation
  * a book has notified us of a tick. Send it to the client
@@ -380,6 +399,7 @@ void client_connection::on_tick(const std::string& ticker, Price price)
         return;
     }
     latinex::datafeed::Tick tick;
+    tick.set_id(get_ticker_id(ticker));
     tick.set_symbol(ticker);
     tick.set_price(price);
     srv->send(get_hdl(), serialize(tick, MessageType::TICK), websocketpp::frame::opcode::binary);

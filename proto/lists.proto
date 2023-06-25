@@ -45,6 +45,7 @@ message ListRemoveResponse {
 message ListEntry {
     string key = 1;
     uint64 value = 2;
+    uint64 extra_key = 3;
 }
 
 message ListResponse {
