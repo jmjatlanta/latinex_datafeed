@@ -155,10 +155,15 @@ bool datafeed_server::onOrderReplace(const itch::order_replace &in)
 }
 bool datafeed_server::onTrade(const itch::trade &in)
 {
+    logger->debug("datafeed_server", "onTrade called ");
     // can be ignored for book building, but used if you want to keep statistics (i.e. volume)
     return true;
 }
-bool datafeed_server::onCrossTrade(const itch::cross_trade &in) { return true; }
+bool datafeed_server::onCrossTrade(const itch::cross_trade &in) 
+{ 
+    logger->debug("datafeed_server", "onCrossTrade called ");
+    return true; 
+}
 bool datafeed_server::onBrokenTrade(const itch::broken_trade &in)
 {
     // important for statistics, but not for building book
