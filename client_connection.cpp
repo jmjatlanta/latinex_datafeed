@@ -149,6 +149,7 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
     int32_t list_type = 0;
     latinex::datafeed::ListResponse resp;
     resp.set_id(list_req.id());
+    resp.set_type(list_req.type());
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     try
     {
