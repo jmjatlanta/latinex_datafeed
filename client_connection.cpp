@@ -295,7 +295,10 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
             // get the right book
             std::string symbol = sub_req.symbol();
             LatinexBook& book = datafeedServer->get_book(symbol);
-            book.add_tick_listener(this);
+            if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_SUBSCRIBE)
+                book.add_tick_listener(this);
+            else
+                book.remove_tick_listener(this);
             latinex::datafeed::SubscriptionResponse sub_resp;
             sub_resp.set_id(sub_req.id());
             sub_resp.set_type(sub_req.type());

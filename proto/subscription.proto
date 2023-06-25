@@ -16,15 +16,22 @@ enum SubscriptionType {
     SUBSCRIPTION_TYPE_ACCOUNT = 6; /* Account updates */
 }
 
+enum SubscriptionAction {
+    SUBSCRIPTION_ACTION_UNSPECIFIED = 0;
+    SUBSCRIPTION_ACTION_SUBSCRIBE = 1;
+    SUBSCRIPTION_ACTION_UNSUBSCRIBE = 2;
+}
+
 message SubscriptionRequest {
     SubscriptionType type = 1;
     uint32 id = 2; /* Unique to session */
-    string symbol = 3;
-    uint64 order_id = 4; /* for order updates */
-    uint64 account_id = 5; /* for account updates */
-    string start_date = 6;
-    string end_date = 7; /* if included, sends response but without subscription */
-    string bar_length = 8; /* [Digit]_[Span] i.e. 5_MIN 
+    SubscriptionAction action = 3;
+    string symbol = 4;
+    uint64 order_id = 5; /* for order updates */
+    uint64 account_id = 6; /* for account updates */
+    string start_date = 7;
+    string end_date = 8; /* if included, sends response but without subscription */
+    string bar_length = 9; /* [Digit]_[Span] i.e. 5_MIN 
                                         valid spans: SEC, MIN, HOUR, DAY, WEEK, MON */
 }
 
