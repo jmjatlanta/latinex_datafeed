@@ -30,8 +30,8 @@ message Order {
     string symbol = 4;
     uint32 quantity = 5;
     uint32 remaining_qty = 6;
-    uint32 lmt_price = 7;
-    uint32 stp_price = 8;
+    uint64 lmt_price = 7;
+    uint64 stp_price = 8;
     uint32 exchange_id = 9;
     string status = 10;
     uint64 total_price = 11;

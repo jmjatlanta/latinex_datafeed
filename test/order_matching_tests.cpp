@@ -25,8 +25,8 @@ TEST(OrderMatchingTests, newOrderSingle)
     latinex::datafeed::Order ord;
     ord.set_account_id(1);
     ord.set_cl_ord_id(std::to_string(1));
-    ord.set_lmt_price(1000000);
-    ord.set_stp_price(900000);
+    ord.set_lmt_price(to_price(1.0));
+    ord.set_stp_price(to_price(0.9));
     ord.set_quantity(100);
     ord.set_symbol("ASSA");
     ord.set_tif(latinex::datafeed::TIF::TIF_DAY);
@@ -35,16 +35,27 @@ TEST(OrderMatchingTests, newOrderSingle)
 
     std::shared_ptr<DatafeedWebsocketClient> client1 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8000");
     std::shared_ptr<DatafeedWebsocketClient> client2 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8000");
+    
+    // client 1 logs in
     std::this_thread::sleep_for(std::chrono::seconds(1));
     client1->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
+    
+    // client 2 logs in
     loginRequest.set_username("dpjatlanta@yahoo.com");
     client2->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
-
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
+    // client 1 sends an order
     client1->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
+    // datafeed book should have 1 entry
+    // bid 100 ASSA at $1
+    LatinexBook& assaBook = datafeedServer.get_book("ASSA");
+    EXPECT_EQ(assaBook.get_best_bid_price(), to_price(1.0));
+    EXPECT_EQ(assaBook.get_best_bid_size(), 100);
+
+    // client 2 sends an order that should cross
     ord.set_cl_ord_id(std::to_string(2));
     ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
     ord.set_quantity(50);
@@ -52,6 +63,7 @@ TEST(OrderMatchingTests, newOrderSingle)
     client2->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
+    // shut down
     client1 = nullptr;
     client2 = nullptr;
 

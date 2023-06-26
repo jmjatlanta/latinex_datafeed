@@ -21,6 +21,11 @@ class DatafeedWebsocketListener
     virtual void onRegisterResponse(const latinex::datafeed::RegisterResponse& resp) = 0;
 };
 
+/****
+ * A simple websocket client
+ * Designed to test Embark functionality
+ */
+
 class DatafeedWebsocketClient
 {
     public:

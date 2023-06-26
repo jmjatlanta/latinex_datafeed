@@ -300,7 +300,7 @@ void datafeed_server::send_order(uint64_t db_key)
         << new FIX8::TEX::HandlInst(FIX8::TEX::HandlInst_AUTOMATED_EXECUTION_ORDER_PRIVATE_NO_BROKER_INTERVENTION);
     if (order->get_type() == "LMT" || order->get_type() == "STP_LMT")
     {
-        msg << new FIX8::TEX::Price(order->get_limit_price());
+        msg << new FIX8::TEX::Price(to_long_double(order->get_limit_price()));
     }
     msg << new FIX8::TEX::OrdType(get_fix_order_type(order->get_type()))
         << new FIX8::TEX::Side(get_fix_side(order->get_side()))

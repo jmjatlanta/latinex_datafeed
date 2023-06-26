@@ -11,7 +11,7 @@ public:
         stock = in.get_string(itch::add_order::STOCK);
         is_buy_ = in.get_string(itch::add_order::BUY_SELL_INDICATOR) == "B";
         shares = in.get_int(itch::add_order::SHARES);
-        price = in.get_int(itch::add_order::PRICE);
+        price = from_itch_price(in.get_int(itch::add_order::PRICE));
         order_reference_number = in.get_int(itch::add_order::ORDER_REFERENCE_NUMBER);
         if (is_buy_)
             book.add_bid(price, shares);
@@ -24,7 +24,7 @@ public:
         stock = in.get_string(itch::add_order_with_mpid::STOCK);
         is_buy_ = in.get_string(itch::add_order_with_mpid::BUY_SELL_INDICATOR) == "B";
         shares = in.get_int(itch::add_order_with_mpid::SHARES);
-        price = in.get_int(itch::add_order_with_mpid::PRICE);
+        price = from_itch_price(in.get_int(itch::add_order_with_mpid::PRICE));
         order_reference_number = in.get_int(itch::add_order_with_mpid::ORDER_REFERENCE_NUMBER);
         if (is_buy_)
             book.add_bid(price, shares);
@@ -37,7 +37,7 @@ public:
         stock = old.get_stock();
         is_buy_ = old.is_buy();
         shares = in.get_int(itch::order_replace::SHARES);
-        price = in.get_int(itch::order_replace::PRICE);
+        price = from_itch_price(in.get_int(itch::order_replace::PRICE));
         order_reference_number = in.get_int(itch::order_replace::NEW_ORDER_REFERENCE_NUMBER);
         remaining_shares = shares;
     }
@@ -97,7 +97,7 @@ public:
     std::string get_stock() const { return stock; }
     bool is_buy() const { return is_buy_; }
     uint32_t get_shares() const { return shares; }
-    uint32_t get_price() const { return price; }
+    int64_t get_price() const { return price; }
     uint64_t get_order_reference_number() const { return order_reference_number; }
     bool has_remaining() const { return remaining_shares > 0; }
     LatinexBook &get_book() const { return book; }
@@ -106,7 +106,7 @@ private:
     std::string stock = "";
     bool is_buy_ = false;
     uint32_t shares = 0;
-    uint32_t price = 0;
+    int64_t price = 0;
     uint64_t order_reference_number = 0;
     uint32_t remaining_shares = 0;
     LatinexBook &book;

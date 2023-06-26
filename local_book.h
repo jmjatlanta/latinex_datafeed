@@ -1,5 +1,6 @@
 #pragma once
 
+#include "logger.h"
 #include <map>
 #include <vector>
 #include <mutex>
@@ -32,7 +33,7 @@ template<class Price, class Quantity>
 class LocalBook
 {
     public:
-    LocalBook(const std::string& symbol) : symbol(symbol) {}
+    LocalBook(const std::string& symbol) : symbol(symbol), logger(latinex::Logger::getInstance()) {}
 
     bool add_bbo_listener(BBOListener<Price>* in) 
     { 
@@ -75,6 +76,8 @@ class LocalBook
 
     bool add_bid(Price p, Quantity q)
     {
+        logger->debug("local_book", "adding order of price " + std::to_string(p)
+                + " and quantity of " + std::to_string(q));
         std::scoped_lock lock(bid_mutex);
         auto it = bids.find(p);
         if (it == bids.end()) 
@@ -160,6 +163,30 @@ class LocalBook
     }
 
     std::pair<Quantity,Price> get_last_tick() const { return lastTick; } 
+    Price get_best_bid_price() 
+    { 
+        std::scoped_lock lock(bid_mutex);
+        auto best = bids.begin();
+        return (*best).first;
+    }
+    Quantity get_best_bid_size() 
+    {
+        std::scoped_lock lock(bid_mutex);
+        auto best = bids.begin();
+        return (*best).second;
+    }
+    Price get_best_ask_price() 
+    {
+        std::scoped_lock lock(ask_mutex);
+        auto best = asks.begin();
+        return (*best).first;
+    }
+    Quantity get_best_ask_size() 
+    {
+        std::scoped_lock lock(ask_mutex);
+        auto best = asks.begin();
+        return (*best).second;
+    }
 
     void onTick(Quantity qty, Price price)
     {
@@ -197,5 +224,6 @@ class LocalBook
     std::vector<TickListener<Quantity,Price>*> tickListeners;
     std::mutex tick_listeners_mutex;
     std::pair<Quantity,Price> lastTick = std::make_pair<Quantity,Price>(0,0);
+    latinex::Logger* logger = nullptr;
 };
 

@@ -14,6 +14,7 @@
 class ZmqItchFeedClient
 {
     public:
+
     ZmqItchFeedClient(const std::string url) : logger(latinex::Logger::getInstance()) {
         context = zmq_init(1);
         socket = zmq_socket(context, ZMQ_SUB);
