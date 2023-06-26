@@ -12,6 +12,7 @@
 #include <atomic>
 #include <memory>
 #include <map>
+#include <unordered_set>
 
 typedef websocketpp::server<websocketpp::config::asio> server;
 
@@ -19,7 +20,7 @@ typedef websocketpp::server<websocketpp::config::asio> server;
  * provide metadata and functionality around a Websocket connection handle
  */
 class client_connection 
-        : public TickListener<Price>, 
+        : public TickListener<Quantity,Price>, 
         public OrderListener,
         public AccountListener
 {
@@ -69,7 +70,7 @@ class client_connection
     /***
      * Implementation of the TickListener<uint32_t> interface
      */
-    virtual void on_tick(const std::string& ticker, Price price) override;
+    virtual void on_tick(const std::string& ticker, Quantity qty, Price price) override;
 
     /***
      * Implementation of the OrderListener interface
@@ -92,6 +93,7 @@ class client_connection
     server* srv;
     latinex::Logger* logger = nullptr;
     std::map<std::string, uint64_t> ticker_id_cache;
+    std::unordered_set<std::string> tickerSubscriptions;
 
     private:
     void onLoginRequest(server* s, server::message_ptr msg);
@@ -106,6 +108,11 @@ class client_connection
     void onListRemoveRequest(server* s, server::message_ptr msg);
     void onRegisterRequest(server* s, server::message_ptr msg);
     void kick(); // close the connection
+    /****
+     * Send the last tick
+     * @param ticker
+     */
+    void sendLastTick(const LatinexBook& book, server* s);
     /***
      * Get the id of a valor (stock)
      * @param ticker the ticker

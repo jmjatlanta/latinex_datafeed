@@ -17,10 +17,16 @@ class ZmqItchFeedClient
     ZmqItchFeedClient(const std::string url) : logger(latinex::Logger::getInstance()) {
         context = zmq_init(1);
         socket = zmq_socket(context, ZMQ_SUB);
-        if (zmq_setsockopt(socket, ZMQ_SUBSCRIBE, "", 0) != 0)
+        if (zmq_setsockopt(socket, ZMQ_SUBSCRIBE, "", 0) != 0) 
+        {
+            logger->error("ZmqItchFeedClient", "Invalid socket option");
             throw std::invalid_argument("Invalid socket option");
+        }
         if (zmq_connect(socket, url.c_str()) != 0)
+        {
+            logger->error("ZmqItchFeedClient", "Unable to connect to data server");
             throw std::invalid_argument("Unable to connect to data server");
+        }
         msg_thread = std::thread(&ZmqItchFeedClient::run, this);
     }
 
@@ -76,7 +82,8 @@ class ZmqItchFeedClient
                 memcpy((char*)&bytes[0], buf, ret_val); 
                 if(!onMessage(bytes))
                 {
-                    // TODO: handle this
+                    logger->error("ZmqItchFeedClient", "Received unknown message from ITCH server. Type: "
+                            + std::to_string(bytes[0]));
                 }
             }
             else
@@ -84,6 +91,7 @@ class ZmqItchFeedClient
                 if (ret_val < 0 && errno != EAGAIN)
                 {
                     // TODO: Report this?
+                    logger->error("ZmqItchFeedClient", "Error receiving message. Disconnecting.");
                     break;
                 }
                 else

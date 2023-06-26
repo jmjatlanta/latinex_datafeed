@@ -43,35 +43,35 @@ class datafeed_server : public ZmqItchFeedClient {
      * virtual methods from ZmqItchFeedClient
      */
 
-    virtual bool onSystemEvent(const itch::system_event& in);
-    virtual bool onStockDirectory(const itch::stock_directory& in);
-    virtual bool onStockTradingAction(const itch::stock_trading_action& in);
-    virtual bool onRegShoRestriction(const itch::reg_sho_restriction& in);
-    virtual bool onMarketParticipantPosition(const itch::market_participant_position& in);
-    virtual bool onMwcpDeclineLevel(const itch::mwcp_decline_level& in);
-    virtual bool onMwcpStatus(const itch::mwcp_status& in);
-    virtual bool onIpoQuotingPeriodUpdate(const itch::ipo_quoting_period_update& in);
-    virtual bool onLuldAuctionCollar(const itch::luld_auction_collar& in);
-    virtual bool onOperationalHalt(const itch::operational_halt& in);
-    virtual bool onAddOrder( const itch::add_order& in); 
-    virtual bool onAddOrderWithMpid(const itch::add_order_with_mpid& in);
+    virtual bool onSystemEvent(const itch::system_event& in) override;
+    virtual bool onStockDirectory(const itch::stock_directory& in) override;
+    virtual bool onStockTradingAction(const itch::stock_trading_action& in) override;
+    virtual bool onRegShoRestriction(const itch::reg_sho_restriction& in) override;
+    virtual bool onMarketParticipantPosition(const itch::market_participant_position& in) override;
+    virtual bool onMwcpDeclineLevel(const itch::mwcp_decline_level& in) override;
+    virtual bool onMwcpStatus(const itch::mwcp_status& in) override;
+    virtual bool onIpoQuotingPeriodUpdate(const itch::ipo_quoting_period_update& in) override;
+    virtual bool onLuldAuctionCollar(const itch::luld_auction_collar& in) override;
+    virtual bool onOperationalHalt(const itch::operational_halt& in) override;
+    virtual bool onAddOrder( const itch::add_order& in) override; 
+    virtual bool onAddOrderWithMpid(const itch::add_order_with_mpid& in) override;
 
     /***
      * Itch is informing us that an order has been executed
      * @param in the order details
      */
-    virtual bool onOrderExecuted(const itch::order_executed& in); 
-    virtual bool onOrderExecutedWithPrice(const itch::order_executed_with_price& in);
-    virtual bool onOrderCancel(const itch::order_cancel& in);
-    virtual bool onOrderDelete(const itch::order_delete& in);
-    virtual bool onOrderReplace(const itch::order_replace& in);
-    virtual bool onTrade(const itch::trade& in);
-    virtual bool onCrossTrade(const itch::cross_trade& in);
-    virtual bool onBrokenTrade(const itch::broken_trade& in);
-    virtual bool onNoii(const itch::noii& in);
-    virtual bool onRpii( const itch::rpii& in);
+    virtual bool onOrderExecuted(const itch::order_executed& in) override; 
+    virtual bool onOrderExecutedWithPrice(const itch::order_executed_with_price& in) override;
+    virtual bool onOrderCancel(const itch::order_cancel& in) override;
+    virtual bool onOrderDelete(const itch::order_delete& in) override;
+    virtual bool onOrderReplace(const itch::order_replace& in) override;
+    virtual bool onTrade(const itch::trade& in) override;
+    virtual bool onCrossTrade(const itch::cross_trade& in) override;
+    virtual bool onBrokenTrade(const itch::broken_trade& in) override;
+    virtual bool onNoii(const itch::noii& in) override;
+    virtual bool onRpii( const itch::rpii& in) override;
     virtual bool onDirectListingWithCapitalRaisePriceDiscovery(
-            const itch::direct_listing_with_capital_raise_price_discovery& in);
+            const itch::direct_listing_with_capital_raise_price_discovery& in) override;
 
     void run();
 

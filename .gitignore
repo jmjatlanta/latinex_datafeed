@@ -1,3 +1,7 @@
 build/*
 .vscode/*
 .ccls
+run/*
+*.log
+*.log.?
+*.pid

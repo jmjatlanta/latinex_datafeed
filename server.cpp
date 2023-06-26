@@ -155,8 +155,14 @@ bool datafeed_server::onOrderReplace(const itch::order_replace &in)
 }
 bool datafeed_server::onTrade(const itch::trade &in)
 {
-    logger->debug("datafeed_server", "onTrade called ");
-    // can be ignored for book building, but used if you want to keep statistics (i.e. volume)
+    // notify book of trade
+    std::string ticker = in.get_string(itch::trade::STOCK);
+    auto qty = in.get_int(itch::trade::SHARES);
+    auto price = in.get_int(itch::trade::PRICE);
+    auto& book = get_book(ticker);
+    logger->debug("datafeed_server", "onTrade called for ticker " + ticker);
+    book.onTick(qty, price);
+    // do we remove bids and asks depending on buy sell indicator?
     return true;
 }
 bool datafeed_server::onCrossTrade(const itch::cross_trade &in) 

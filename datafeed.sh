@@ -1,5 +1,12 @@
 #/bin/bash
 
+function clean_app() {
+    cd build
+    rm -Rf run
+    rm *.log
+    rm *.log.?
+}
+
 function start_app() {
 	cd build
 	./datafeed_server > ../datafeed_server.log 2>&1 &
@@ -37,6 +44,7 @@ case "$1" in
 	start) start_app ;;
 	stop) stop_app ;;
 	restart) stop_app; start_app ;;
+    clean) clean_app ;;
 	*) echo "usage: $0 start|stop|restart" >&2
 		exit 1
 		;;

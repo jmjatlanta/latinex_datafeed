@@ -17,11 +17,11 @@ class BBOListener
     virtual void on_new_best_ask(const std::string& symbol, Price in) = 0;
 };
 
-template<class Price>
+template<class Quantity, class Price>
 class TickListener
 {
     public:
-    virtual void on_tick(const std::string& symbol, Price in) = 0;
+    virtual void on_tick(const std::string& symbol, Quantity qty, Price price) = 0;
 };
 
 /****
@@ -53,13 +53,13 @@ class LocalBook
         }
         return false;
     }
-    bool add_tick_listener(TickListener<Price>* in)
+    bool add_tick_listener(TickListener<Quantity, Price>* in)
     {
         std::scoped_lock lock(tick_listeners_mutex);
         tickListeners.emplace_back(in);;
         return true;
     }
-    bool remove_tick_listener(TickListener<Price>* in)
+    bool remove_tick_listener(TickListener<Quantity, Price>* in)
     {
         std::scoped_lock lock(tick_listeners_mutex);
         for(auto it = tickListeners.begin(); it != tickListeners.end(); ++it)
@@ -159,6 +159,18 @@ class LocalBook
         return true;
     }
 
+    std::pair<Quantity,Price> get_last_tick() const { return lastTick; } 
+
+    void onTick(Quantity qty, Price price)
+    {
+        std::scoped_lock lock(tick_listeners_mutex);
+        lastTick = std::pair<Quantity,Price>(qty, price);
+        for(auto l : tickListeners)
+            l->on_tick(symbol, qty, price);
+    }
+
+    std::string get_symbol() const { return symbol; }
+
     private:
 
     void notify_bbo_listeners(bool new_bid, Price new_price)
@@ -182,7 +194,8 @@ class LocalBook
     std::mutex ask_mutex;
     std::vector<BBOListener<Price>*> bboListeners;
     std::mutex bbo_listeners_mutex;
-    std::vector<TickListener<Price>*> tickListeners;
+    std::vector<TickListener<Quantity,Price>*> tickListeners;
     std::mutex tick_listeners_mutex;
+    std::pair<Quantity,Price> lastTick = std::make_pair<Quantity,Price>(0,0);
 };
 

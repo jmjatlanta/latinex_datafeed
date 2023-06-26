@@ -126,6 +126,8 @@ void client_connection::onLoginRequest(server* s, server::message_ptr msg)
         }
         else
         {
+            logger->debug("client_connection", "Invalid username/password with username " 
+                    + login_msg.username());
             loginResponse.set_response("Invalid Username/Password");
         }
         s->send(get_hdl(), serialize(loginResponse, MessageType::LOGIN), msg->get_opcode());
@@ -224,6 +226,14 @@ void client_connection::onListRequest(server* s, server::message_ptr msg)
     }
 }
 
+std::string status_id_to_string(uint64_t in, std::shared_ptr<DbConnection> conn)
+{
+    std::shared_ptr<Order_status> status = Order_status::select_one(in, conn);
+    if (status != nullptr)
+        return status->get_description();
+    return "";
+}
+
 void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg)
 {
     if (!logged_in)
@@ -237,14 +247,17 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     try
     {
+    std::string where = "WHERE account_id = " + std::to_string(req.account_id())
+            + " AND order_status_id in (1, 2, 7, 11, 14, 15)";
     std::vector< std::shared_ptr< Order > > dbOrders = Order::select_multiple(
-            "WHERE account_id = " + std::to_string(req.account_id()), conn);
+            where, conn);
     for( auto dbOrd : dbOrders )
     {
         auto valor = Valor::select_one(dbOrd->get_valor_id(), conn);
         if (valor != nullptr)
         {
             auto o = resp.add_orders();
+            o->set_id(dbOrd->get_id());
             o->set_cl_ord_id(dbOrd->get_cl_ord_id());
             o->set_symbol(valor->get_ticker());
             std::string dbType = dbOrd->get_type();
@@ -263,12 +276,65 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
                 o->set_tif(latinex::datafeed::TIF::TIF_GTC);
             if (dbTIF == "FOK")
                 o->set_tif(latinex::datafeed::TIF::TIF_FOK);
+            o->set_quantity(dbOrd->get_quantity());
+            o->set_remaining_qty(dbOrd->get_remaining_qty());
+            o->set_lmt_price(dbOrd->get_limit_price());
+            o->set_stp_price(dbOrd->get_stop_price());
+            o->set_status(status_id_to_string(dbOrd->get_order_status_id(), conn));
+            o->set_side( dbOrd->get_side() == "BUY" 
+                    ? latinex::datafeed::OrderSide::ORDER_SIDE_BUY
+                    : latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
         }
     }
     s->send(get_hdl(), serialize(resp, MessageType::ORDER), msg->get_opcode());
     } catch(const sql::SQLException& sqe) {
         logger->error("client_connection", "onActiveOrderList: SQLException with error code"
                 + std::to_string(sqe.getErrorCode()));
+    }
+}
+
+void client_connection::sendLastTick(const LatinexBook& book, server* s)
+{
+    // see if we can get it from the book
+    std::pair<Quantity,Price> lastPrice = book.get_last_tick();
+    // we have to get the ticker id
+    try
+    {
+        std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+        std::string where = "WHERE ticker = '" + book.get_symbol() + "'";
+        std::shared_ptr<Valor> stock = Valor::select_one(where, conn);
+        if (stock == nullptr) 
+        {
+            logger->error("client_connection", "sendLastTick: Unable to find Valor record for book " + book.get_symbol());
+            return;
+        }
+        if (lastPrice.second == 0)
+        {
+            // try via bar table
+            where = "WHERE valor_id = " + std::to_string(stock->get_id()) + " ORDER BY start DESC LIMIT 1";
+            std::shared_ptr<Bar> bar = Bar::select_one(where, conn);
+            if (bar != nullptr) 
+                lastPrice = std::make_pair<Quantity,Price>(0,to_price(bar->get_close()));
+            else
+                logger->error("client_connection", "Unable to find last bar for book " + book.get_symbol());
+        }
+        if (lastPrice.second != 0)
+        {
+            latinex::datafeed::Tick tick;
+            tick.set_id(stock->get_id());
+            tick.set_symbol(book.get_symbol());
+            tick.set_quantity(lastPrice.first);
+            tick.set_price(lastPrice.second);
+            s->send(get_hdl(), serialize(tick, MessageType::TICK), websocketpp::frame::opcode::BINARY);
+        }
+        else
+        {
+            logger->error("client_connection", "Unable to find last tick for " + book.get_symbol());
+        }
+    } catch (const sql::SQLException& sqe) {
+        logger->error("client_connection", "SQL Exception in sendLastTick: " 
+                + std::to_string(sqe.getErrorCode())
+                + " Message: " + sqe.what());
     }
 }
 
@@ -292,17 +358,21 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
     {
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_TICK:
         {
+            // dont add if we already have it
+            if (tickerSubscriptions.find(sub_req.symbol()) != tickerSubscriptions.end())
+                return;
             // get the right book
             std::string symbol = sub_req.symbol();
             LatinexBook& book = datafeedServer->get_book(symbol);
-            if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_SUBSCRIBE)
+            if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_SUBSCRIBE) 
                 book.add_tick_listener(this);
-            else
+            if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_UNSUBSCRIBE)
                 book.remove_tick_listener(this);
             latinex::datafeed::SubscriptionResponse sub_resp;
             sub_resp.set_id(sub_req.id());
             sub_resp.set_type(sub_req.type());
             sub_resp.set_result(true);
+            sendLastTick(book, s);
             s->send(get_hdl(), serialize(sub_resp, MessageType::SUBSCRIPTION), msg->get_opcode());
             break;
         }
@@ -395,7 +465,7 @@ uint64_t client_connection::get_ticker_id(const std::string& ticker)
  * TickListener<Price> implementation
  * a book has notified us of a tick. Send it to the client
  */
-void client_connection::on_tick(const std::string& ticker, Price price)
+void client_connection::on_tick(const std::string& ticker, Quantity qty, Price price)
 {
     if (!logged_in)
     {
@@ -406,6 +476,7 @@ void client_connection::on_tick(const std::string& ticker, Price price)
     tick.set_id(get_ticker_id(ticker));
     tick.set_symbol(ticker);
     tick.set_price(price);
+    tick.set_quantity(qty);
     logger->debug("client_connection", "on_tick called for ticker " + ticker + " at price " + std::to_string(price));
     srv->send(get_hdl(), serialize(tick, MessageType::TICK), websocketpp::frame::opcode::binary);
 }
@@ -624,13 +695,13 @@ void client_connection::onAccountRequest(server* s, server::message_ptr msg)
         std::string where = "WHERE inversionista_id = " + std::to_string(user_id) ; 
         std::vector<std::shared_ptr<Account> > dbAccts = Account::select_multiple(where, conn);
         latinex::datafeed::AccountResponse resp;
+        resp.set_id(req.id());
         for(auto dbAcct : dbAccts)
         {
             // add account to response
             auto protoAccount = resp.add_accounts();
             build_account(dbAcct, conn, *protoAccount);
         }
-        resp.set_id(req.id());
         srv->send(get_hdl(), serialize(resp, MessageType::ACCOUNT), websocketpp::frame::opcode::binary);
     } catch (sql::SQLException& sqe) {
         logger->error("client_connection", "onAccountRequest: SQL Exception: "
@@ -697,16 +768,28 @@ void client_connection::onOrderUpdate(std::shared_ptr<Order> dbOrder)
     protoOrder.set_remaining_qty(dbOrder->get_remaining_qty());
     protoOrder.set_side( dbOrder->get_side() == "BUY" ? latinex::datafeed::OrderSide::ORDER_SIDE_BUY : latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    std::shared_ptr<Valor> valor;
     try {
+        valor = Valor::select_one(dbOrder->get_valor_id(), conn);
         protoOrder.set_status( to_status_string(dbOrder->get_order_status_id(), conn) );
         protoOrder.set_stp_price(dbOrder->get_stop_price());
-        protoOrder.set_symbol(to_symbol(dbOrder->get_valor_id(), conn));
+        if (valor != nullptr)
+            protoOrder.set_symbol(valor->get_ticker());
         protoOrder.set_tif( get_tif(dbOrder->get_tif()) );
         protoOrder.set_type( get_order_type(dbOrder->get_type()));
         srv->send(get_hdl(), serialize(protoOrder, MessageType::INDIVIDUAL_ORDER), websocketpp::frame::opcode::BINARY);
     } catch (const sql::SQLException& sqe) {
         logger->error("client_connection", "onOrderUpdate: SQL Exception: " 
                 + std::to_string(sqe.getErrorCode()));
+    }
+    int32_t qty = dbOrder->get_quantity() - dbOrder->get_remaining_qty();
+    if (qty != dbOrder->get_quantity() && valor != nullptr)
+    {
+        // a tick has happened
+        latinex::datafeed::Tick t;
+        t.set_symbol(valor->get_ticker());
+        t.set_quantity(qty);
+        srv->send(get_hdl(), serialize(t, MessageType::TICK), websocketpp::frame::opcode::binary);
     }
 }
 
