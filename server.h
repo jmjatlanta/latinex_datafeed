@@ -6,6 +6,7 @@
 #include "fix_client.h"
 #include "risk_module.h"
 #include "logger.h"
+#include "ts_queue.h"
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
 
@@ -16,10 +17,19 @@ class client_connection;
 
 typedef LocalBook<Price, Quantity> LatinexBook;
 
+class BarUpdate
+{
+    public:
+    BarUpdate(const std::string& ticker, Quantity qty, Price price) : ticker(ticker), price(price), qty(qty) {}
+    std::string ticker;
+    Price price;
+    Quantity qty;
+};
+
 /***
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
-class datafeed_server : public ZmqItchFeedClient {
+class datafeed_server : public ZmqItchFeedClient, TickListener<Quantity,Price> {
 
     public:
     datafeed_server(const std::string& client_xml_file);
@@ -32,6 +42,7 @@ class datafeed_server : public ZmqItchFeedClient {
     
     void on_close(websocketpp::connection_hdl hdl);
 
+    virtual void on_tick(const std::string& ticker, Quantity qty, Price price) override;
     /****
      * A connection handle sent a message
      * @param hdl the origin
@@ -105,6 +116,8 @@ class datafeed_server : public ZmqItchFeedClient {
     void subscribe_to_account_updates(AccountListener* client, uint64_t account_id);
 
     private:
+    void save_bars();
+
     typedef std::map<websocketpp::connection_hdl, client_connection, 
             std::owner_less<websocketpp::connection_hdl> > con_list;
     server m_endpoint;
@@ -124,4 +137,6 @@ class datafeed_server : public ZmqItchFeedClient {
         STOPPED,
     };
     run_status runStatus = run_status::UNKNOWN;
+    TSQueue<BarUpdate> bar_updates;
+    std::thread bar_save_thread;
 };

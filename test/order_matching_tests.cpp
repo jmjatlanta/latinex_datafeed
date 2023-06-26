@@ -14,7 +14,6 @@ TEST(OrderMatchingTests, newOrderSingle)
     ExchangeServer exchServer("../test/myfix_server.xml");
 
     datafeed_server datafeedServer("../test/myfix_client.xml");
-    
     std::thread my_thread(&datafeed_server::run, &datafeedServer);
 
     std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -25,10 +24,10 @@ TEST(OrderMatchingTests, newOrderSingle)
     latinex::datafeed::Order ord;
     ord.set_account_id(1);
     ord.set_cl_ord_id(std::to_string(1));
-    ord.set_lmt_price(to_price(1.0));
+    ord.set_lmt_price(to_price(2.55));
     ord.set_stp_price(to_price(0.9));
     ord.set_quantity(100);
-    ord.set_symbol("ASSA");
+    ord.set_symbol("CANAL");
     ord.set_tif(latinex::datafeed::TIF::TIF_DAY);
     ord.set_type(latinex::datafeed::OrderType::ORDER_TYPE_LMT);
     ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_BUY);
@@ -50,9 +49,9 @@ TEST(OrderMatchingTests, newOrderSingle)
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
     // datafeed book should have 1 entry
-    // bid 100 ASSA at $1
-    LatinexBook& assaBook = datafeedServer.get_book("ASSA");
-    EXPECT_EQ(assaBook.get_best_bid_price(), to_price(1.0));
+    // bid 100 CANAL at 2.55
+    LatinexBook& assaBook = datafeedServer.get_book("CANAL");
+    EXPECT_EQ(assaBook.get_best_bid_price(), to_price(2.55));
     EXPECT_EQ(assaBook.get_best_bid_size(), 100);
 
     // client 2 sends an order that should cross
@@ -62,6 +61,8 @@ TEST(OrderMatchingTests, newOrderSingle)
     ord.set_account_id(2);
     client2->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
     std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    // the bar database should reflect the tick
 
     // shut down
     client1 = nullptr;

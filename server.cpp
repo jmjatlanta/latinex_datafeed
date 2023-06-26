@@ -10,6 +10,7 @@
 #include "exchange_client.h" // FIX exchange client
 #include "itch_order.h"
 #include "db/db_connection.h"
+#include "db/bar.h"
 #include "db/order.h"
 #include "db/valor.h"
 #include <websocketpp/config/asio_no_tls.hpp>
@@ -21,6 +22,8 @@
 #include <memory>
 #include <map>
 #include <exception>
+#include <ctime>
+#include <queue>
 
 typedef websocketpp::server<websocketpp::config::asio> server;
 
@@ -64,6 +67,72 @@ void datafeed_server::on_close(websocketpp::connection_hdl hdl)
     std::scoped_lock lock(connections_mutex);
     (*m_connections.find(hdl)).second.on_close(&m_endpoint, hdl);
     m_connections.erase(hdl);
+}
+
+/**
+ * @brief An order book has reported a tick
+ * 
+ * @param ticker the ticker
+ * @param qty  how much
+ * @param price  the price
+ */
+void datafeed_server::on_tick(const std::string& ticker, Quantity qty, Price price)
+{
+    bar_updates.push( BarUpdate(ticker, qty, price) );
+}
+
+void datafeed_server::save_bars()
+{
+    while (runStatus == run_status::RUNNING)
+    {
+        BarUpdate rec = bar_updates.pop();
+        if (rec.ticker.empty() && rec.price == 0 && rec.qty == 0)
+            continue;
+        // individual connections have already been alerted to the tick
+        // look up the bar
+        // TODO: This should be in some kind of single threaded service
+        // to avoid duplicate records and records stepping on each other
+        std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+        try
+        {
+            std::string where = "WHERE ticker = '" + rec.ticker + "'";
+            std::shared_ptr<Valor> valor = Valor::select_one(where, conn);
+            if (valor != nullptr)
+            {
+                time_t now = ::time(nullptr);
+                tm *time_struct = ::gmtime(&now);
+                time_struct->tm_sec = 0;
+                time_struct->tm_min = 0;
+                time_struct->tm_hour = 0;
+                time_t midnight = mktime(time_struct);
+                where = "WHERE start = '" + DbTable::epoch_to_string(midnight)
+                        + "' AND valor_id = " + std::to_string(valor->get_id())
+                        + " AND bar_length_id = 7"; // 1 Day
+                std::shared_ptr<Bar> bar = Bar::select_one(where, conn);
+                long double d = to_long_double(rec.price);
+                if (bar == nullptr)
+                {
+                    bar = std::make_shared<Bar>();
+                    bar->set_valor_id( valor->get_id() );
+                    bar->set_bar_length_id(7);
+                    bar->set_start(DbTable::epoch_to_string(midnight));
+                }
+                bar->set_volume(bar->get_volume() + rec.qty);
+                if (bar->get_open() == 0)
+                    bar->set_open(d);
+                if (bar->get_high() < d)
+                    bar->set_high(d);
+                if (bar->get_low() == 0 || bar->get_low() > d)
+                    bar->set_low(d);
+                bar->set_close(d);
+                bar->save(conn);
+            }
+        } catch (const sql::SQLException& sqe) {
+            logger->error("datafeed_server", "onTick: SQLException trying to save bar: " 
+                    + std::to_string(sqe.getErrorCode())
+                    + ": " + sqe.what() );
+        }
+    }
 }
 
 /****
@@ -113,20 +182,37 @@ bool datafeed_server::onOrderExecuted(const itch::order_executed &in)
 {
     uint64_t orderId = in.get_int(itch::order_executed::ORDER_REFERENCE_NUMBER);
     logger->debug("datafeed_server", "onOrderExecuted received for order " + std::to_string(orderId));
-    auto &order = get_order(orderId);
-    order.onOrderExecuted(in);
-    if (!order.has_remaining())
-        remove_order(order);
+    try {
+        auto &order = get_order(orderId);
+        auto& book = order.get_book();
+        order.onOrderExecuted(in);
+        Quantity qty = in.get_int(itch::order_executed::EXECUTED_SHARES);
+        Price price = order.get_price();
+        book.onTick(qty, price);
+        if (!order.has_remaining())
+            remove_order(order);
+    } catch (const std::invalid_argument& ie) {
+        logger->error("datafeed_server", "onOrderExecuted: Order not found. ID: " + std::to_string(orderId));
+    }
     return true;
 }
 bool datafeed_server::onOrderExecutedWithPrice(const itch::order_executed_with_price &in)
 {
     uint64_t orderId = in.get_int(itch::order_executed_with_price::ORDER_REFERENCE_NUMBER);
     logger->debug("datafeed_server", "onOrderExecutedWithPrice received for order " + std::to_string(orderId));
-    auto &order = get_order(orderId);
-    order.onOrderExecutedWithPrice(in);
-    if (!order.has_remaining())
-        remove_order(order);
+    try
+    {
+        auto &order = get_order(orderId);
+        order.onOrderExecutedWithPrice(in);
+        Quantity qty = in.get_int(itch::order_executed_with_price::EXECUTED_SHARES);
+        Price price = in.get_int(itch::order_executed_with_price::EXECUTION_PRICE);
+        auto& book = order.get_book();
+        book.onTick(qty, price);
+        if (!order.has_remaining())
+            remove_order(order);
+    } catch (const std::invalid_argument& ie) {
+        logger->error("datafeed_server", "onOrderExecutedWithPrice: Order not found. ID: " + std::to_string(orderId));
+    }
     return true;
 }
 bool datafeed_server::onOrderCancel(const itch::order_cancel &in)
@@ -162,7 +248,7 @@ bool datafeed_server::onTrade(const itch::trade &in)
     auto& book = get_book(ticker);
     logger->debug("datafeed_server", "onTrade called for ticker " + ticker);
     book.onTick(qty, price);
-    // do we remove bids and asks depending on buy sell indicator?
+    // do we remove bids and asks depending on buy sell indicator? No. This trade did not affect the book
     return true;
 }
 bool datafeed_server::onCrossTrade(const itch::cross_trade &in) 
@@ -183,6 +269,7 @@ bool datafeed_server::onDirectListingWithCapitalRaisePriceDiscovery(
 void datafeed_server::run()
 {
     runStatus = run_status::RUNNING;
+    bar_save_thread = std::thread(&datafeed_server::save_bars, this);
     try {
         m_endpoint.listen(8000);
         listening = true;
@@ -202,31 +289,43 @@ void datafeed_server::run()
 
 void datafeed_server::shutdown()
 {
-    if (runStatus == run_status::RUNNING)
-        m_endpoint.stop_listening();
-    std::scoped_lock lock(connections_mutex);
-    for (auto &c : m_connections)
+    try
     {
-        if (c.second.get_status() != "Open")
-            continue;
-        websocketpp::lib::error_code ec;
-        m_endpoint.close(c.second.get_hdl(), websocketpp::close::status::going_away, "", ec);
-        if (ec)
+        if (runStatus == run_status::RUNNING)
+            m_endpoint.stop_listening();
+        std::scoped_lock lock(connections_mutex);
+        for (auto &c : m_connections)
         {
-            logger->error("datafeed_server", "close of client connection failed with error message " + ec.message());
+            if (c.second.get_status() != "Open")
+                continue;
+            websocketpp::lib::error_code ec;
+            m_endpoint.close(c.second.get_hdl(), websocketpp::close::status::going_away, "", ec);
+            if (ec)
+            {
+                logger->error("datafeed_server", "close of client connection failed with error message " + ec.message());
+            }
         }
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    m_connections.clear();
-    while (runStatus == run_status::RUNNING)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        m_connections.clear();
+        while (runStatus == run_status::RUNNING)
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        // stop bar saving
+        // trigger the shutdown
+        bar_updates.push(BarUpdate("",0,0));
+        if (bar_save_thread.joinable())
+            bar_save_thread.join();
+    } catch (const std::system_error& se) {
+        logger->error("datafeed_server", std::string("shutdown: ") + se.what());
+    }
 }
 
 LatinexBook &datafeed_server::get_book(const std::string &symbol)
 {
     auto itr = order_books.find(symbol);
-    if (itr == order_books.end())
+    if (itr == order_books.end()) {
         itr = order_books.emplace(symbol, symbol).first;
+        (*itr).second.add_tick_listener(this);
+    }
     return (*itr).second;
 }
 
