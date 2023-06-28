@@ -920,6 +920,7 @@ void client_connection::onListAddRequest(server* srv, server::message_ptr msg)
                     websocketpp::frame::opcode::BINARY);
             return;
         }
+        resp.mutable_entry()->set_value(dbWatch.get_id()); // set inversionista_watchlist_id
         resp.set_result_code(0);
         resp.set_result_message("success");
         srv->send(get_hdl(), serialize(resp, MessageType::LIST_ADD),
