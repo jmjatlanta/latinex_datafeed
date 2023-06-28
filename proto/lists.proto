@@ -44,8 +44,8 @@ message ListRemoveResponse {
 
 message ListEntry {
     string key = 1;
-    uint64 value = 2;
-    uint64 extra_key = 3;
+    uint64 value = 2; /* for watchlist entries, this is the inversionista_watchlist_id */
+    uint64 extra_key = 3; /* for watchlist entries, this is the valor_id */
 }
 
 message ListResponse {

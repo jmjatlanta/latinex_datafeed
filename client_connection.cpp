@@ -901,12 +901,13 @@ void client_connection::onListAddRequest(server* srv, server::message_ptr msg)
     resp.set_id(req.id());
     resp.mutable_entry()->set_key(req.entry().key());
     resp.mutable_entry()->set_value(req.entry().value());
+    resp.mutable_entry()->set_extra_key(req.entry().extra_key());
     if(req.type() == latinex::datafeed::ListType::LIST_TYPE_WATCH)
     {
         // we are attempting to add to a watchlist
         Inversionista_watchlist dbWatch;
         dbWatch.set_inversionista_id(user_id);
-        dbWatch.set_valor_id(req.entry().value());
+        dbWatch.set_valor_id(req.entry().extra_key());
         std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
         try {
             dbWatch.save(conn);
@@ -944,6 +945,7 @@ void client_connection::onListRemoveRequest(server* srv, server::message_ptr msg
     resp.set_id(req.id());
     resp.mutable_entry()->set_key(req.entry().key());
     resp.mutable_entry()->set_value(req.entry().value());
+    resp.mutable_entry()->set_extra_key(req.entry().extra_key());
     if(req.type() == latinex::datafeed::ListType::LIST_TYPE_WATCH)
     {
         // we are attempting to add to a watchlist
