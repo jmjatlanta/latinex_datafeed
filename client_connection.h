@@ -31,7 +31,7 @@ class client_connection
             m_hdl(hdl), m_status("Connecting"), srv(srv), datafeedServer(datafeedServer), 
             logger(latinex::Logger::getInstance()) {}
 
-    virtual ~client_connection() {}
+    virtual ~client_connection();
 
     void on_open(server* s, websocketpp::connection_hdl hdl) {
         m_status = "Open";
@@ -94,6 +94,8 @@ class client_connection
     latinex::Logger* logger = nullptr;
     std::map<std::string, uint64_t> ticker_id_cache;
     std::unordered_set<std::string> tickerSubscriptions;
+    std::unordered_set<uint64_t> accountSubscriptions;
+    std::unordered_set<uint64_t> orderSubscriptions;
 
     private:
     void onLoginRequest(server* s, server::message_ptr msg);

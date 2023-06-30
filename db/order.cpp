@@ -1,9 +1,9 @@
 #include "order.h"
 #include <cppconn/prepared_statement.h>
 
-std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id` FROM `order` ";
-std::string Order::insert_statement = "INSERT INTO `order` (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-std::string Order::update_statement = "UPDATE `order` set `cl_ord_id` = ?, `quantity` = ?, `type` = ?, `tif` = ?, `remaining_qty` = ?, `limit_price` = ?, `stop_price` = ?, `valor_id` = ?, `account_id` = ?, `side` = ?, `order_status_id` = ? WHERE id = ?";
+std::string Order::select_statement = "SELECT `id`, `cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id`, `average_price` FROM `order` ";
+std::string Order::insert_statement = "INSERT INTO `order` (`cl_ord_id`, `quantity`, `type`, `tif`, `remaining_qty`, `limit_price`, `stop_price`, `valor_id`, `account_id`, `side`, `order_status_id`, `average_price`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+std::string Order::update_statement = "UPDATE `order` set `cl_ord_id` = ?, `quantity` = ?, `type` = ?, `tif` = ?, `remaining_qty` = ?, `limit_price` = ?, `stop_price` = ?, `valor_id` = ?, `account_id` = ?, `side` = ?, `order_status_id` = ?, `average_price` = ? WHERE id = ?";
 
 Order::Order()
 { }
@@ -22,6 +22,7 @@ Order::Order(const sql::ResultSet& rs) : Order()
     account_id = rs.getInt("account_id");
     side = rs.getString("side");
     order_status_id = rs.getInt("order_status_id");
+    average_price = rs.getInt("average_price");
 }
 
 bool Order::save(std::shared_ptr<DbConnection> conn)
@@ -45,9 +46,10 @@ bool Order::save(std::shared_ptr<DbConnection> conn)
     prepStmt->setInt(9, account_id);
     prepStmt->setString(10, side);
     prepStmt->setInt(11, order_status_id);
+    prepStmt->setInt(12, average_price);
 
     if (id != 0)
-         prepStmt->setInt(12, id);
+         prepStmt->setInt(13, id);
     DbTable::Save(prepStmt);
     is_dirty = false;
     if (id == 0)
@@ -64,8 +66,9 @@ bool Order::remove(std::shared_ptr<DbConnection> conn)
 {
     std::string sql = "DELETE FROM `order` WHERE id = " + std::to_string(id);
     std::shared_ptr<sql::Statement> stmt(conn->createStatement());
-    stmt->execute(sql);
-    return true;
+    if (!stmt->execute(sql))
+        return stmt->getUpdateCount() == 1;
+    return false;
 }
 
 std::vector<std::shared_ptr<Order> > Order::select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn)

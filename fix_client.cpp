@@ -66,14 +66,26 @@ bool FixClient::send(FIX8::Message* msg)
 
 void FixClient::add_order_listener(uint64_t orderId, OrderListener* listener)
 {
-    std::vector<OrderListener*>& list = order_listeners[orderId];
-    list.push_back(listener);
+    auto& list = order_listeners[orderId];
+    list.insert(listener);
+}
+
+void FixClient::remove_order_listener(uint64_t orderId, OrderListener* listener)
+{
+    auto& list = order_listeners[orderId];
+    list.erase(listener);
 }
 
 void FixClient::add_account_listener(uint64_t accountId, AccountListener* listener)
 {
-    std::vector<AccountListener*>& list = account_listeners[accountId];
-    list.push_back(listener);
+    auto& list = account_listeners[accountId];
+    list.insert(listener);
+}
+
+void FixClient::remove_account_listener(uint64_t accountId, AccountListener* listener)
+{
+    auto& list = account_listeners[accountId];
+    list.erase(listener);
 }
 
 /****
@@ -107,6 +119,9 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
     msg->get(leavesQty);
     FIX8::TEX::CumQty cumQty;
     msg->get(cumQty);
+    FIX8::TEX::AvgPx avgPx;
+    if (msg->has<FIX8::TEX::AvgPx>())
+        msg->get(avgPx);
 
     // not required
     FIX8::TEX::SecondaryOrderID secondaryOrderID; // the order id assigned by us
@@ -119,17 +134,29 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
         std::shared_ptr<Order> dbOrd = Order::select_one(orderId, conn);
         if (dbOrd != nullptr)
         {
-            double fp = (double)leavesQty.get();
-            int64_t qty_delta = dbOrd->get_remaining_qty() - fp;
-            int64_t balance_delta = 0;
-            if (side.get() == '2') // 1 == buy, 2 == sell
-            {
-                qty_delta *= -1;
-                balance_delta *= -1;
-            }
-            dbOrd->set_remaining_qty((uint64_t)fp);
+            bool isLong = side.get() == '1'; // 1 is BUY, 2 is SELL
+            uint64_t sharesFilledBeforeTx = dbOrd->get_quantity() - dbOrd->get_remaining_qty(); 
+            Balance balance_delta_before_order = to_balance(to_long_double(dbOrd->get_average_price()) * sharesFilledBeforeTx);
+            if (!isLong)
+                balance_delta_before_order *= -1;
+            logger->debug("FixClient", "handle_execution_report: Order " + std::to_string(dbOrd->get_id())
+                    + " Side: " + (isLong ? "Long" : "Short")
+                    + " Shares filled: " + std::to_string(sharesFilledBeforeTx)
+                    + " Balance delta before order: " + std::to_string( from_balance(balance_delta_before_order)));
+            double qty_left_after_tx = (double)leavesQty.get();
+            int64_t qty_delta = dbOrd->get_remaining_qty() - qty_left_after_tx; // quantity change between db and this tx
+            Balance new_balance_delta = to_balance(cumQty.get() * avgPx.get()); // change in account balance since order inception
+            if (isLong)
+                new_balance_delta *= -1; // longs reduce balances
+            else
+                qty_delta *= -1; // shorts reduce quantities
+            Balance balance_delta = balance_delta_before_order + new_balance_delta; 
+            logger->debug("FixClient", "handle_execution_report: Order " + std::to_string(dbOrd->get_id())
+                    + " qty_delta: " + std::to_string(qty_delta)
+                    + " Balance delta after this execution report: " + std::to_string( from_balance(balance_delta)));
+            dbOrd->set_remaining_qty((uint64_t)qty_left_after_tx);
             logger->debug("FixClient", 
-                    "Setting remaining quantity to " + std::to_string(fp)
+                    "Setting remaining quantity to " + std::to_string(qty_left_after_tx)
                     + " for order " + std::to_string(orderId));
             char newStatus = ordStatus.get();
             std::shared_ptr<Order_status> dbOrdStatus = Order_status::select_one(
@@ -165,7 +192,7 @@ void FixClient::handle_execution_report(const FIX8::TEX::ExecutionReport* msg)
                 logger->error("FixClient", "handle_execution_report: unable to save order. Error code: "
                         + std::to_string(sqe.getErrorCode()) + " and SQL State: " + sqe.getSQLStateCStr());
             }
-            std::vector<OrderListener*> listeners = order_listeners[dbOrd->get_id()];
+            auto listeners = order_listeners[dbOrd->get_id()];
             for(auto* l : listeners)
                 l->onOrderUpdate(dbOrd);
             update_account(dbOrd, conn, qty_delta, balance_delta);
@@ -196,6 +223,8 @@ void FixClient::update_account(std::shared_ptr<Order> dbOrd, std::shared_ptr<DbC
     }   
     else
     {
+        logger->debug("FixClient", "update_account: account id: " + std::to_string(acct->get_id())
+                + " Adjusting balances by " + std::to_string(balance_delta));
         acct->set_balance( acct->get_balance() + balance_delta);
         acct->set_available_balance( acct->get_available_balance() + balance_delta);
         // attempt to get the stock. If not found, add it.
@@ -220,7 +249,7 @@ void FixClient::update_account(std::shared_ptr<Order> dbOrd, std::shared_ptr<DbC
             logger->error("FixClient", "SQL Exception with error code " + std::to_string(sqe.getErrorCode())
                     + " and SQL State: " + sqe.getSQLStateCStr());
         }
-        std::vector<AccountListener*> list = account_listeners[acct->get_id()];
+        auto list = account_listeners[acct->get_id()];
         for(auto* l : list)
             l->onAccountUpdate(acct);
     }

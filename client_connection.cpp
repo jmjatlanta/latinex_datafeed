@@ -40,6 +40,16 @@ T convertMessage(server::message_ptr msg)
     return newMsg;
 }
 
+client_connection::~client_connection()
+{
+    // unsubscribe from everything
+    for(auto& ticker : tickerSubscriptions)
+    {
+        auto& book = datafeedServer->get_book(ticker);
+        book.remove_tick_listener(this);
+    }
+}
+
 /***
  * The client setnt us something
  * @param s the server
@@ -365,9 +375,15 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
             std::string symbol = sub_req.symbol();
             LatinexBook& book = datafeedServer->get_book(symbol);
             if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_SUBSCRIBE) 
+            {
                 book.add_tick_listener(this);
+                tickerSubscriptions.insert(symbol);
+            }
             if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_UNSUBSCRIBE)
+            {
                 book.remove_tick_listener(this);
+                tickerSubscriptions.erase(symbol);
+            }
             latinex::datafeed::SubscriptionResponse sub_resp;
             sub_resp.set_id(sub_req.id());
             sub_resp.set_type(sub_req.type());
@@ -428,12 +444,43 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_ORDER:
         {
             uint64_t orderId = sub_req.order_id();
-            datafeedServer->subscribe_to_order_updates(this, orderId);
+            if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_SUBSCRIBE)
+            {
+                if (orderSubscriptions.find(orderId) == orderSubscriptions.end())
+                {
+                    datafeedServer->subscribe_to_order_updates(this, orderId);
+                    orderSubscriptions.insert(orderId);
+                }
+            }
+            else
+            {
+                if (orderSubscriptions.find(orderId) != orderSubscriptions.end())
+                {
+                    datafeedServer->unsubscribe_from_order_updates(this, orderId);
+                    orderSubscriptions.erase(orderId);
+                }
+            }
             break;
         }
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_ACCOUNT:
         {
             uint64_t accountId = sub_req.account_id();
+            if (sub_req.action() == latinex::datafeed::SubscriptionAction::SUBSCRIPTION_ACTION_SUBSCRIBE)
+            {
+                if (accountSubscriptions.find(accountId) == accountSubscriptions.end())
+                {
+                    datafeedServer->subscribe_to_account_updates(this, accountId);
+                    accountSubscriptions.insert(accountId);
+                }
+            }
+            else 
+            {
+                if (accountSubscriptions.find(accountId) != accountSubscriptions.end())
+                {
+                    datafeedServer->unsubscribe_from_account_updates(this, accountId);
+                    accountSubscriptions.erase(accountId);
+                }
+            }
             datafeedServer->subscribe_to_account_updates(this, accountId);
             break;
         }

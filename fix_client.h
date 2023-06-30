@@ -6,6 +6,7 @@
 #include <string>
 #include <thread>
 #include <memory>
+#include <unordered_set>
 #include <fix8/f8includes.hpp>
 #include "Myfix_types.hpp"
 #include "Myfix_router.hpp"
@@ -32,8 +33,10 @@ class FixClient : public FIX8::ReliableClientSession<FixSessionClient>
     void handle_execution_report(const FIX8::TEX::ExecutionReport* msg);
 
     void add_order_listener(uint64_t order_id, OrderListener* listener);
+    void remove_order_listener(uint64_t order_id, OrderListener* listener);
 
     void add_account_listener(uint64_t account_id, AccountListener* listener);
+    void remove_account_listener(uint64_t account_id, AccountListener* listener);
 
     private:
     void run();
@@ -50,7 +53,7 @@ class FixClient : public FIX8::ReliableClientSession<FixSessionClient>
     private:
     bool shutting_down = false;
     std::thread message_thread;
-    std::map<uint64_t, std::vector<OrderListener*> > order_listeners;
-    std::map<uint64_t, std::vector<AccountListener*> > account_listeners;
+    std::map<uint64_t, std::unordered_set<OrderListener*> > order_listeners;
+    std::map<uint64_t, std::unordered_set<AccountListener*> > account_listeners;
     latinex::Logger* logger;
 };

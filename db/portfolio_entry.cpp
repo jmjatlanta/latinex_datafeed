@@ -52,8 +52,9 @@ bool Portfolio_entry::remove(std::shared_ptr<DbConnection> conn)
 {
     std::string sql = "DELETE FROM `portfolio_entry` WHERE id = " + std::to_string(id);
     std::shared_ptr<sql::Statement> stmt(conn->createStatement());
-    stmt->execute(sql);
-    return true;
+    if (!stmt->execute(sql))
+        return stmt->getUpdateCount() == 1;
+    return false;
 }
 
 std::vector<std::shared_ptr<Portfolio_entry> > Portfolio_entry::select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn)

@@ -271,7 +271,7 @@ void datafeed_server::run()
     runStatus = run_status::RUNNING;
     bar_save_thread = std::thread(&datafeed_server::save_bars, this);
     try {
-        m_endpoint.listen(8000);
+        m_endpoint.listen(8100);
         listening = true;
         m_endpoint.start_accept();
         m_endpoint.run();
@@ -413,7 +413,17 @@ void datafeed_server::subscribe_to_order_updates(OrderListener* client, uint64_t
     fix_client->add_order_listener(orderId, client);
 }
 
+void datafeed_server::unsubscribe_from_order_updates(OrderListener* client, uint64_t orderId)
+{
+    fix_client->remove_order_listener(orderId, client);
+}
+
 void datafeed_server::subscribe_to_account_updates(AccountListener* client, uint64_t accountId)
 {
     fix_client->add_account_listener(accountId, client);
+}
+
+void datafeed_server::unsubscribe_from_account_updates(AccountListener* client, uint64_t accountId)
+{
+    fix_client->remove_account_listener(accountId, client);
 }

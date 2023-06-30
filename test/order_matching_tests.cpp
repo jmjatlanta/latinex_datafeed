@@ -32,8 +32,8 @@ TEST(OrderMatchingTests, newOrderSingle)
     ord.set_type(latinex::datafeed::OrderType::ORDER_TYPE_LMT);
     ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_BUY);
 
-    std::shared_ptr<DatafeedWebsocketClient> client1 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8000");
-    std::shared_ptr<DatafeedWebsocketClient> client2 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8000");
+    std::shared_ptr<DatafeedWebsocketClient> client1 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8100");
+    std::shared_ptr<DatafeedWebsocketClient> client2 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8100");
     
     // client 1 logs in
     std::this_thread::sleep_for(std::chrono::seconds(1));

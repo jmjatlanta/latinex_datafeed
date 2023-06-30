@@ -46,8 +46,9 @@ bool Order_status::remove(std::shared_ptr<DbConnection> conn)
 {
     std::string sql = "DELETE FROM `order_status` WHERE id = " + std::to_string(id);
     std::shared_ptr<sql::Statement> stmt(conn->createStatement());
-    stmt->execute(sql);
-    return true;
+    if (!stmt->execute(sql))
+        return stmt->getUpdateCount() == 1;
+    return false;
 }
 
 std::vector<std::shared_ptr<Order_status> > Order_status::select_multiple(const std::string& where, std::shared_ptr<DbConnection> conn)

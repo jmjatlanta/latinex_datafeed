@@ -40,6 +40,8 @@ class Order : public DbTable
     bool set_side(const std::string& in) { return set_value(side, in); }
     uint64_t get_order_status_id() const { return order_status_id; }
     bool set_order_status_id(uint64_t in) { return set_value(order_status_id, in); }
+    uint64_t get_average_price() const { return average_price; }
+    bool set_average_price(uint64_t in) { return set_value(average_price, in); }
 
     bool save(std::shared_ptr<DbConnection> conn);
     bool remove(std::shared_ptr<DbConnection> conn);
@@ -61,4 +63,5 @@ class Order : public DbTable
     uint64_t account_id = 0;
     std::string side = "";
     uint64_t order_status_id = 0;
+    uint64_t average_price = 0;
 };
