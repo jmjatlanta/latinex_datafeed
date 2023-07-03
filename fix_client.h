@@ -37,6 +37,10 @@ class FixClient : public FIX8::ReliableClientSession<FixSessionClient>
 
     void add_account_listener(uint64_t account_id, AccountListener* listener);
     void remove_account_listener(uint64_t account_id, AccountListener* listener);
+    /****
+     * Update account information because of a change
+     */
+    void update_account(uint64_t acct);
 
     private:
     void run();

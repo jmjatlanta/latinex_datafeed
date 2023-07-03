@@ -115,6 +115,10 @@ class datafeed_server : public ZmqItchFeedClient, TickListener<Quantity,Price> {
     void unsubscribe_from_order_updates(OrderListener* client, uint64_t order_id);
     void subscribe_to_account_updates(AccountListener* client, uint64_t account_id);
     void unsubscribe_from_account_updates(AccountListener* client, uint64_t account_id);
+    /***
+     * admin client notifying us of an account update
+     */
+    void onAccountUpdate(uint64_t account_id);
 
     private:
     void save_bars();

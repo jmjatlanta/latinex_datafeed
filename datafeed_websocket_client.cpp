@@ -91,6 +91,13 @@ void DatafeedWebsocketClient::on_message(client *c, websocketpp::connection_hdl 
                 listener->onRegisterResponse(resp);
                 break;
             }
+            case MessageType::LOGIN:
+            {
+                latinex::datafeed::LoginResponse resp;
+                resp.ParseFromString( removeFirstByte(data));
+                listener->onLoginResponse(resp);
+                break;
+            }
         }
     }
 }

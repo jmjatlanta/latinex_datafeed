@@ -53,6 +53,7 @@ add_executable(datafeed_server
     db/order.cpp
     db/order_history.cpp
     db/order_status.cpp
+    db/representante.cpp
     ${LATINEX_EXCHANGE_DIR}/src/latinex_config.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/Myfix_classes.cpp

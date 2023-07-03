@@ -427,3 +427,9 @@ void datafeed_server::unsubscribe_from_account_updates(AccountListener* client, 
 {
     fix_client->remove_account_listener(accountId, client);
 }
+
+void datafeed_server::onAccountUpdate(uint64_t accountId)
+{
+    // notify any connected clients of the account change
+    fix_client->update_account(accountId);
+}

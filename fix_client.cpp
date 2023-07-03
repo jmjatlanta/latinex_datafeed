@@ -254,3 +254,12 @@ void FixClient::update_account(std::shared_ptr<Order> dbOrd, std::shared_ptr<DbC
             l->onAccountUpdate(acct);
     }
 }
+
+void FixClient::update_account(uint64_t accountId)
+{
+    auto list = account_listeners[accountId];
+    std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
+    std::shared_ptr<Account> acct = Account::select_one(accountId, conn);
+    for(auto* l : list)
+        l->onAccountUpdate(acct);
+}

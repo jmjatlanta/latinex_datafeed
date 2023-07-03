@@ -55,6 +55,7 @@ file(GLOB src
     ../db/order.cpp
     ../db/order_history.cpp
     ../db/order_status.cpp
+    ../db/representante.cpp
     ${proto_generated}
 )
 

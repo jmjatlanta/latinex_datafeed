@@ -88,6 +88,7 @@ class client_connection
     std::string m_status;
     std::string m_error_reason;
     bool logged_in = false;
+    bool is_admin = false;
     uint64_t user_id = 0;
     datafeed_server* datafeedServer = nullptr;
     server* srv;
@@ -109,6 +110,7 @@ class client_connection
     void onListAddRequest(server* s, server::message_ptr msg);
     void onListRemoveRequest(server* s, server::message_ptr msg);
     void onRegisterRequest(server* s, server::message_ptr msg);
+    void onAdminAccountUpdate(server* s, server::message_ptr msg);
     void kick(); // close the connection
     /****
      * Send the last tick

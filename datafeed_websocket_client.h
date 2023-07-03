@@ -19,6 +19,7 @@ class DatafeedWebsocketListener
     virtual void onStockListResponse(const latinex::datafeed::StockListResponse& resp) = 0;
     virtual void onListResponse(const latinex::datafeed::ListResponse& resp) = 0;
     virtual void onRegisterResponse(const latinex::datafeed::RegisterResponse& resp) = 0;
+    virtual void onLoginResponse(const latinex::datafeed::LoginResponse& resp) = 0;
 };
 
 /****

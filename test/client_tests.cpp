@@ -31,6 +31,7 @@ class MyDatafeedListener : public DatafeedWebsocketListener
     }
 
     void onRegisterResponse(const latinex::datafeed::RegisterResponse& resp) override {}
+    void onLoginResponse(const latinex::datafeed::LoginResponse& resp) override {}
 
     uint32_t numCalls = 0;
     latinex::datafeed::StockListResponse latestStockListResponse;

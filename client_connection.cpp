@@ -10,6 +10,7 @@
 #include "db/order.h"
 #include "db/order_history.h"
 #include "db/order_status.h"
+#include "db/representante.h"
 #include "login.pb.h"
 #include "lists.pb.h"
 #include "subscription.pb.h"
@@ -94,6 +95,9 @@ void client_connection::on_message(server* s, server::message_ptr msg)
         case MessageType::REGISTER:
             onRegisterRequest(s, msg);
             break;
+        case MessageType::SINGLE_ACCOUNT_UPDATE:
+            onAdminAccountUpdate(s, msg);
+            break;
     }
 }
 
@@ -136,9 +140,23 @@ void client_connection::onLoginRequest(server* s, server::message_ptr msg)
         }
         else
         {
-            logger->debug("client_connection", "Invalid username/password with username " 
-                    + login_msg.username());
-            loginResponse.set_response("Invalid Username/Password");
+            // perhaps it is an administrative login
+            where = "WHERE nombre = '" + login_msg.username()
+                    + "' AND contrasena = '" + login_msg.password() + "'";
+            std::shared_ptr<Representante> rep = Representante::select_one(where, conn);
+            if (rep != nullptr)
+            {
+                logged_in = true;
+                is_admin = true;
+                user_id = rep->get_id();
+                loginResponse.set_response("success");
+            }
+            else
+            {
+                logger->debug("client_connection", "Invalid username/password with username " 
+                        + login_msg.username());
+                loginResponse.set_response("Invalid Username/Password");
+            }
         }
         s->send(get_hdl(), serialize(loginResponse, MessageType::LOGIN), msg->get_opcode());
     } catch (const sql::SQLException& sqe) {
@@ -851,7 +869,7 @@ void client_connection::onAccountUpdate(std::shared_ptr<Account> dbAccount)
     try {
         latinex::datafeed::Account protoAccount;
         build_account(dbAccount, conn, protoAccount);
-        srv->send(get_hdl(), serialize(protoAccount, MessageType::ACCOUNT), websocketpp::frame::opcode::BINARY);
+        srv->send(get_hdl(), serialize(protoAccount, MessageType::SINGLE_ACCOUNT_UPDATE), websocketpp::frame::opcode::BINARY);
     } catch (const sql::SQLException& sqe) {
         logger->error("client_connection", "onAccountUpdate: SQL Exception: "
                 + std::to_string(sqe.getErrorCode()));
@@ -1038,6 +1056,18 @@ void client_connection::kick()
 {
     // TODO: kick the connection
 }
+
+void client_connection::onAdminAccountUpdate(server* srv, server::message_ptr msg)
+{
+    if (!is_admin)
+    {
+        logger->debug(clazz, "onAdminAccountUpdate: Not admin!");
+        return kick();
+    }
+    latinex::datafeed::AccountRequest req = convertMessage<latinex::datafeed::AccountRequest>(msg);
+    datafeedServer->onAccountUpdate(req.id());
+}
+
 void client_connection::onRegisterRequest(server* srv, server::message_ptr msg)
 {
     // should not be logged in
