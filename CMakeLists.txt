@@ -21,6 +21,7 @@ endif(APPLE)
 #add_subdirectory(db)
 add_subdirectory(test)
 add_subdirectory(latinex_exchange)
+add_subdirectory(latinex_website)
 
 find_package( Boost 1.62 REQUIRED)
 find_package( Protobuf 1.0 REQUIRED)

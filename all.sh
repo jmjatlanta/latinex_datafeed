@@ -4,7 +4,7 @@ function clean_app() {
     echo "cleaning all"
     ./exchange.sh clean
     ./datafeed.sh clean
-    ../latinex_website/webserver.sh clean
+    ./latinex_website/webserver.sh clean
 }
 
 function start_app() {
@@ -12,7 +12,7 @@ function start_app() {
     ./exchange.sh start
     ./datafeed.sh start
     ./trade_bot.sh start
-    ../latinex_website/webserver.sh start
+    ./latinex_website/webserver.sh start
 }
 
 function stop_app() {
@@ -20,7 +20,7 @@ function stop_app() {
     ./trade_bot.sh stop
     ./datafeed.sh stop
     ./exchange.sh stop
-    ../latinex_website/webserver.sh stop
+    ./latinex_website/webserver.sh stop
 }
 
 case "$1" in

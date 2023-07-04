@@ -7,3 +7,6 @@
 [submodule "rapidjson"]
 	path = rapidjson
 	url = https://github.com/Tencent/rapidjson
+[submodule "latinex_website"]
+	path = latinex_website
+	url = git@github.com:/jmjatlanta/latinex_website
