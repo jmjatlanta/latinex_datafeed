@@ -84,3 +84,19 @@ TEST(LocalBookTests, RoundDown)
     long double d2 = to_long_double(p1);
     EXPECT_EQ(d2, 1.999999);
 }
+
+TEST(LocalBookTests, StringTests)
+{
+    Balance bal = 0;
+    EXPECT_EQ(balance_to_string(bal), "0.00");
+    bal += 1;
+    EXPECT_EQ(balance_to_string(bal), "0.01");
+    bal += 10;
+    EXPECT_EQ(balance_to_string(bal), "0.11");
+    bal += 100;
+    EXPECT_EQ(balance_to_string(bal), "1.11");
+    bal += 1000;
+    EXPECT_EQ(balance_to_string(bal), "11.11");
+    bal += 10000;
+    EXPECT_EQ(balance_to_string(bal), "111.11");
+}
