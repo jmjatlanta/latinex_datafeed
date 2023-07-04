@@ -272,6 +272,7 @@ void client_connection::onActiveOrdersRequest(server* s, server::message_ptr msg
     latinex::datafeed::ActiveOrdersRequest req
             = convertMessage<latinex::datafeed::ActiveOrdersRequest>(msg);
     latinex::datafeed::ActiveOrdersResponse resp;
+    resp.set_id(req.id());
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
     try
     {
