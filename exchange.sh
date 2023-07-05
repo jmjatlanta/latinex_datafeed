@@ -12,7 +12,7 @@ function start_app() {
 	sleep 3
 	if ps -p $app_pid > /dev/null
 	then
-		echo "Process successfully running have ing PID $app_pid"
+		echo "Process successfully running having PID $app_pid"
 		echo $app_pid > latinex_exchange.pid
 	else
 		echo "Process stopped before reading a steady state"
