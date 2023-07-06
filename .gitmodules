@@ -1,6 +1,3 @@
-[submodule "nasdaq_itch_ouch"]
-	path = nasdaq_itch_ouch
-	url = git@github.com:/jmjatlanta/nasdaq_itch_ouch
 [submodule "latinex_exchange"]
 	path = latinex_exchange
 	url = git@github.com:/jmjatlanta/latinex_exchange

@@ -76,7 +76,7 @@ target_include_directories(datafeed_server PRIVATE
     ${MYSQL_DIR}/include/jdbc
     ${LATINEX_EXCHANGE_DIR}/src
     ${LATINEX_EXCHANGE_DIR}/liquibook/src
-    ${CMAKE_SOURCE_DIR}/nasdaq_itch_ouch/include
+    ${LATINEX_EXCHANGE_DIR}/nasdaq_itch_ouch/include
     ${POCO_INCLUDE_DIR}
     ${FIX8_DIR}/include
 )
