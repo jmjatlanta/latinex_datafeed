@@ -5,7 +5,6 @@
 
 #include "local_book.h"
 #include "itch.h"
-#include "zmq_itch_feed_client.h"
 #include "client_connection.h"
 #include "exchange_client.h" // FIX exchange client
 #include "itch_order.h"
@@ -35,7 +34,7 @@ using websocketpp::lib::placeholders::_2;
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
 datafeed_server::datafeed_server(const std::string &client_xml_file) 
-        : ZmqItchFeedClient("tcp://127.0.0.1:12001"), 
+        : SoupItchFeedClient("tcp://127.0.0.1:12001"), 
         logger(latinex::Logger::getInstance())
 {
     fix_client = std::make_shared<FixClient>(client_xml_file, "DLD1");
@@ -148,7 +147,7 @@ void datafeed_server::on_message(websocketpp::connection_hdl hdl, server::messag
 }
 
 /******
- * virtual methods from ZmqItchFeedClient
+ * virtual methods from SoupItchFeedClient
  */
 
 bool datafeed_server::onSystemEvent(const itch::system_event &in) { return true; }

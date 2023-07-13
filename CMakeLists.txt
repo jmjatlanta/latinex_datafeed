@@ -63,6 +63,8 @@ add_executable(datafeed_server
     ${LATINEX_EXCHANGE_DIR}/src/client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/helper.cpp
     ${LATINEX_EXCHANGE_DIR}/src/logger.cpp
+    ${LATINEX_EXCHANGE_DIR}/nasdaq_itch_ouch/src/soup_bin_connection.cpp
+    ${LATINEX_EXCHANGE_DIR}/nasdaq_itch_ouch/src/soup_bin_timer.cpp
     ${PROTO_SRCS}
     ${PROTO_HDRS}
 )

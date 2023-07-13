@@ -1,6 +1,6 @@
 #pragma once
 
-#include "zmq_itch_feed_client.h"
+#include "soup_itch_feed_client.h"
 #include "local_book.h"
 #include "latinex_config.h"
 #include "fix_client.h"
@@ -29,7 +29,7 @@ class BarUpdate
 /***
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
-class datafeed_server : public ZmqItchFeedClient, TickListener<Quantity,Price> {
+class datafeed_server : public SoupItchFeedClient, TickListener<Quantity,Price> {
 
     public:
     datafeed_server(const std::string& client_xml_file);
@@ -51,7 +51,7 @@ class datafeed_server : public ZmqItchFeedClient, TickListener<Quantity,Price> {
     void on_message(websocketpp::connection_hdl hdl, server::message_ptr msg);
 
     /******
-     * virtual methods from ZmqItchFeedClient
+     * virtual methods from SoupItchFeedClient
      */
 
     virtual bool onSystemEvent(const itch::system_event& in) override;

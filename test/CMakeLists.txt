@@ -56,6 +56,8 @@ file(GLOB src
     ../db/order_history.cpp
     ../db/order_status.cpp
     ../db/representante.cpp
+    ../latinex_exchange/nasdaq_itch_ouch/src/soup_bin_connection.cpp
+    ../latinex_exchange/nasdaq_itch_ouch/src/soup_bin_timer.cpp
     ${proto_generated}
 )
 
