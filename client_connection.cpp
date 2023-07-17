@@ -19,6 +19,7 @@
 #include "order.pb.h"
 #include "message_type.h"
 #include "logger.h"
+#include "date_util.h"
 #include "rapidjson/document.h"
 
 template<typename E>
@@ -500,7 +501,6 @@ void client_connection::onSubscriptionRequest(server* s, server::message_ptr msg
                     accountSubscriptions.erase(accountId);
                 }
             }
-            datafeedServer->subscribe_to_account_updates(this, accountId);
             break;
         }
         case latinex::datafeed::SubscriptionType::SUBSCRIPTION_TYPE_BBO:

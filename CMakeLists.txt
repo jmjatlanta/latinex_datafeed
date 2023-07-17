@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.2)
 set(CMAKE_CXX_STANDARD 17)
 
-project(datafeed_server)
+project(DatafeedServer)
 
 set(LATINEX_EXCHANGE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/latinex_exchange)
 if (APPLE)
@@ -35,13 +35,14 @@ protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS
     proto/account.proto
 )
 
-add_executable(datafeed_server 
+add_executable(DatafeedServer 
     main.cpp
-    server.cpp 
+    datafeed_server.cpp 
     client_connection.cpp
     risk_module.cpp
     fix_client.cpp
     fix_session_client.cpp
+    date_util.cpp
     db/db_connection.cpp
     db/inversionista.cpp
     db/inversionista_identidad.cpp
@@ -69,7 +70,7 @@ add_executable(datafeed_server
     ${PROTO_HDRS}
 )
 
-target_include_directories(datafeed_server PRIVATE
+target_include_directories(DatafeedServer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../websocketpp
     ${CMAKE_CURRENT_BINARY_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/rapidjson/include
@@ -83,7 +84,7 @@ target_include_directories(datafeed_server PRIVATE
     ${FIX8_DIR}/include
 )
 
-target_link_libraries(datafeed_server
+target_link_libraries(DatafeedServer
     ${ZMQ_LIB_DIR}/libzmq${CMAKE_SHARED_LIBRARY_SUFFIX}
     ${MYSQL_LIB_DIR}/libmysqlcppconn${CMAKE_SHARED_LIBRARY_SUFFIX}
     ${FIX8_LIB_DIR}/libfix8${CMAKE_SHARED_LIBRARY_SUFFIX}

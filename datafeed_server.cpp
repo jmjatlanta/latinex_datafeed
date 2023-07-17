@@ -2,7 +2,7 @@
  * A server that handles data coming in (via ZMQ/ITCH) from the exchange,
  * and websocket clients that subscribe to the data
  */
-
+#include "datafeed_server.h"
 #include "local_book.h"
 #include "itch.h"
 #include "client_connection.h"
@@ -12,6 +12,7 @@
 #include "db/bar.h"
 #include "db/order.h"
 #include "db/valor.h"
+#include "date_util.h"
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
 
@@ -33,7 +34,7 @@ using websocketpp::lib::placeholders::_2;
 /***
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
-datafeed_server::datafeed_server(const std::string &client_xml_file) 
+DatafeedServer::DatafeedServer(const std::string &client_xml_file) 
         : SoupItchFeedClient("127.0.0.1:12001"), 
         logger(latinex::Logger::getInstance())
 {
@@ -42,18 +43,18 @@ datafeed_server::datafeed_server(const std::string &client_xml_file)
     m_endpoint.set_error_channels(websocketpp::log::elevel::all);
     m_endpoint.set_access_channels(websocketpp::log::alevel::none);
     m_endpoint.init_asio();
-    m_endpoint.set_open_handler(bind(&datafeed_server::on_open, this, ::_1));
-    m_endpoint.set_close_handler(bind(&datafeed_server::on_close, this, ::_1));
-    m_endpoint.set_message_handler(bind(&datafeed_server::on_message, this, ::_1, ::_2));
+    m_endpoint.set_open_handler(bind(&DatafeedServer::on_open, this, ::_1));
+    m_endpoint.set_close_handler(bind(&DatafeedServer::on_close, this, ::_1));
+    m_endpoint.set_message_handler(bind(&DatafeedServer::on_message, this, ::_1, ::_2));
 }
 
-datafeed_server::~datafeed_server()
+DatafeedServer::~DatafeedServer()
 {
     shutdown();
     fix_client = nullptr;
 }
 
-void datafeed_server::on_open(websocketpp::connection_hdl hdl)
+void DatafeedServer::on_open(websocketpp::connection_hdl hdl)
 {
     std::scoped_lock lock(connections_mutex);
     auto pr = m_connections.try_emplace(hdl, hdl, &m_endpoint, this);
@@ -61,7 +62,7 @@ void datafeed_server::on_open(websocketpp::connection_hdl hdl)
         (*pr.first).second.on_open(&m_endpoint, hdl);
 }
 
-void datafeed_server::on_close(websocketpp::connection_hdl hdl)
+void DatafeedServer::on_close(websocketpp::connection_hdl hdl)
 {
     std::scoped_lock lock(connections_mutex);
     (*m_connections.find(hdl)).second.on_close(&m_endpoint, hdl);
@@ -75,12 +76,20 @@ void datafeed_server::on_close(websocketpp::connection_hdl hdl)
  * @param qty  how much
  * @param price  the price
  */
-void datafeed_server::on_tick(const std::string& ticker, Quantity qty, Price price)
+void DatafeedServer::on_tick(const std::string& ticker, Quantity qty, Price price)
 {
     bar_updates.push( BarUpdate(ticker, qty, price) );
 }
 
-void datafeed_server::save_bars()
+std::vector<std::shared_ptr<Bar> > get_today_bars(uint64_t valorId, std::shared_ptr<DbConnection> conn)
+{
+    std::string todayMidnight = time_to_iso_string(get_today_midnight());
+    std::string where = "WHERE valor_id = " + std::to_string(valorId)
+            + " AND start >= '" + todayMidnight + "'";
+    return Bar::select_multiple(where, conn);
+}
+
+void DatafeedServer::save_bars()
 {
     while (runStatus == run_status::RUNNING)
     {
@@ -98,36 +107,39 @@ void datafeed_server::save_bars()
             std::shared_ptr<Valor> valor = Valor::select_one(where, conn);
             if (valor != nullptr)
             {
-                time_t now = ::time(nullptr);
-                tm *time_struct = ::gmtime(&now);
-                time_struct->tm_sec = 0;
-                time_struct->tm_min = 0;
-                time_struct->tm_hour = 0;
-                time_t midnight = mktime(time_struct);
-                where = "WHERE start = '" + DbTable::epoch_to_string(midnight)
-                        + "' AND valor_id = " + std::to_string(valor->get_id())
-                        + " AND bar_length_id = 7"; // 1 Day
-                std::shared_ptr<Bar> bar = Bar::select_one(where, conn);
+                auto bars = get_today_bars(valor->get_id(), conn);
                 long double d = to_long_double(rec.price);
-                if (bar == nullptr)
+                if (bars.size() == 0)
                 {
-                    bar = std::make_shared<Bar>();
-                    bar->set_valor_id( valor->get_id() );
-                    bar->set_bar_length_id(7);
-                    bar->set_start(DbTable::epoch_to_string(midnight));
+                    // create a new bar for today
+                    Bar todayBar;
+                    todayBar.set_valor_id(valor->get_id());
+                    todayBar.set_bar_length_id(7); // day bar
+                    todayBar.set_start(time_to_iso_string(get_today_midnight()));
+                    todayBar.set_open(d);
+                    todayBar.set_high(d);
+                    todayBar.set_low(d);
+                    todayBar.set_close(d);
+                    todayBar.set_volume(rec.qty);
+                    todayBar.save(conn);
                 }
-                bar->set_volume(bar->get_volume() + rec.qty);
-                if (bar->get_open() == 0)
-                    bar->set_open(d);
-                if (bar->get_high() < d)
-                    bar->set_high(d);
-                if (bar->get_low() == 0 || bar->get_low() > d)
-                    bar->set_low(d);
-                bar->set_close(d);
-                bar->save(conn);
+                else
+                {
+                    // update prices on each bar
+                    for(auto bar : bars)
+                    {
+                        bar->set_volume(bar->get_volume() + rec.qty);
+                        if (bar->get_high() < d)
+                            bar->set_high(d);
+                        if (bar->get_low() > d)
+                            bar->set_low(d);
+                        bar->set_close(d);
+                        bar->save(conn);
+                    }
+                }
             }
         } catch (const sql::SQLException& sqe) {
-            logger->error("datafeed_server", "onTick: SQLException trying to save bar: " 
+            logger->error("DatafeedServer", "save_bars: SQLException trying to save bar: " 
                     + std::to_string(sqe.getErrorCode())
                     + ": " + sqe.what() );
         }
@@ -139,7 +151,7 @@ void datafeed_server::save_bars()
  * @param hdl the origin
  * @msg the message
  */
-void datafeed_server::on_message(websocketpp::connection_hdl hdl, server::message_ptr msg)
+void DatafeedServer::on_message(websocketpp::connection_hdl hdl, server::message_ptr msg)
 {
     // forward the message to the appropriate client_connection
     std::scoped_lock lock(connections_mutex);
@@ -150,23 +162,23 @@ void datafeed_server::on_message(websocketpp::connection_hdl hdl, server::messag
  * virtual methods from SoupItchFeedClient
  */
 
-bool datafeed_server::onSystemEvent(const itch::system_event &in) { return true; }
-bool datafeed_server::onStockDirectory(const itch::stock_directory &in) { return true; }
-bool datafeed_server::onStockTradingAction(const itch::stock_trading_action &in) { return true; }
-bool datafeed_server::onRegShoRestriction(const itch::reg_sho_restriction &in) { return true; }
-bool datafeed_server::onMarketParticipantPosition(const itch::market_participant_position &in) { return true; }
-bool datafeed_server::onMwcpDeclineLevel(const itch::mwcp_decline_level &in) { return true; }
-bool datafeed_server::onMwcpStatus(const itch::mwcp_status &in) { return true; }
-bool datafeed_server::onIpoQuotingPeriodUpdate(const itch::ipo_quoting_period_update &in) { return true; }
-bool datafeed_server::onLuldAuctionCollar(const itch::luld_auction_collar &in) { return true; }
-bool datafeed_server::onOperationalHalt(const itch::operational_halt &in) { return true; }
-bool datafeed_server::onAddOrder(const itch::add_order &in)
+bool DatafeedServer::onSystemEvent(const itch::system_event &in) { return true; }
+bool DatafeedServer::onStockDirectory(const itch::stock_directory &in) { return true; }
+bool DatafeedServer::onStockTradingAction(const itch::stock_trading_action &in) { return true; }
+bool DatafeedServer::onRegShoRestriction(const itch::reg_sho_restriction &in) { return true; }
+bool DatafeedServer::onMarketParticipantPosition(const itch::market_participant_position &in) { return true; }
+bool DatafeedServer::onMwcpDeclineLevel(const itch::mwcp_decline_level &in) { return true; }
+bool DatafeedServer::onMwcpStatus(const itch::mwcp_status &in) { return true; }
+bool DatafeedServer::onIpoQuotingPeriodUpdate(const itch::ipo_quoting_period_update &in) { return true; }
+bool DatafeedServer::onLuldAuctionCollar(const itch::luld_auction_collar &in) { return true; }
+bool DatafeedServer::onOperationalHalt(const itch::operational_halt &in) { return true; }
+bool DatafeedServer::onAddOrder(const itch::add_order &in)
 {
     orders.try_emplace(in.get_int(itch::add_order::ORDER_REFERENCE_NUMBER), in,
                        get_book(in.get_string(itch::add_order::STOCK)));
     return true;
 }
-bool datafeed_server::onAddOrderWithMpid(const itch::add_order_with_mpid &in)
+bool DatafeedServer::onAddOrderWithMpid(const itch::add_order_with_mpid &in)
 {
     orders.try_emplace(in.get_int(itch::add_order_with_mpid::ORDER_REFERENCE_NUMBER), in,
                        get_book(in.get_string(itch::add_order_with_mpid::STOCK)));
@@ -177,10 +189,10 @@ bool datafeed_server::onAddOrderWithMpid(const itch::add_order_with_mpid &in)
  * Itch is informing us that an order has been executed
  * @param in the order details
  */
-bool datafeed_server::onOrderExecuted(const itch::order_executed &in)
+bool DatafeedServer::onOrderExecuted(const itch::order_executed &in)
 {
     uint64_t orderId = in.get_int(itch::order_executed::ORDER_REFERENCE_NUMBER);
-    logger->debug("datafeed_server", "onOrderExecuted received for order " + std::to_string(orderId));
+    logger->debug("DatafeedServer", "onOrderExecuted received for order " + std::to_string(orderId));
     try {
         auto &order = get_order(orderId);
         auto& book = order.get_book();
@@ -191,30 +203,30 @@ bool datafeed_server::onOrderExecuted(const itch::order_executed &in)
         if (!order.has_remaining())
             remove_order(order);
     } catch (const std::invalid_argument& ie) {
-        logger->error("datafeed_server", "onOrderExecuted: Order not found. ID: " + std::to_string(orderId));
+        logger->error("DatafeedServer", "onOrderExecuted: Order not found. ID: " + std::to_string(orderId));
     }
     return true;
 }
-bool datafeed_server::onOrderExecutedWithPrice(const itch::order_executed_with_price &in)
+bool DatafeedServer::onOrderExecutedWithPrice(const itch::order_executed_with_price &in)
 {
     uint64_t orderId = in.get_int(itch::order_executed_with_price::ORDER_REFERENCE_NUMBER);
-    logger->debug("datafeed_server", "onOrderExecutedWithPrice received for order " + std::to_string(orderId));
+    logger->debug("DatafeedServer", "onOrderExecutedWithPrice received for order " + std::to_string(orderId));
     try
     {
         auto &order = get_order(orderId);
         order.onOrderExecutedWithPrice(in);
         Quantity qty = in.get_int(itch::order_executed_with_price::EXECUTED_SHARES);
-        Price price = in.get_int(itch::order_executed_with_price::EXECUTION_PRICE);
+        Price price = from_itch_price(in.get_int(itch::order_executed_with_price::EXECUTION_PRICE));
         auto& book = order.get_book();
         book.onTick(qty, price);
         if (!order.has_remaining())
             remove_order(order);
     } catch (const std::invalid_argument& ie) {
-        logger->error("datafeed_server", "onOrderExecutedWithPrice: Order not found. ID: " + std::to_string(orderId));
+        logger->error("DatafeedServer", "onOrderExecutedWithPrice: Order not found. ID: " + std::to_string(orderId));
     }
     return true;
 }
-bool datafeed_server::onOrderCancel(const itch::order_cancel &in)
+bool DatafeedServer::onOrderCancel(const itch::order_cancel &in)
 {
     auto &order = get_order(in.get_int(itch::order_cancel::ORDER_REFERENCE_NUMBER));
     order.onOrderCancel(in);
@@ -222,14 +234,14 @@ bool datafeed_server::onOrderCancel(const itch::order_cancel &in)
         remove_order(order);
     return true;
 }
-bool datafeed_server::onOrderDelete(const itch::order_delete &in)
+bool DatafeedServer::onOrderDelete(const itch::order_delete &in)
 {
     auto &order = get_order(in.get_int(itch::order_delete::ORDER_REFERENCE_NUMBER));
     order.onOrderDelete(in);
     remove_order(order);
     return true;
 }
-bool datafeed_server::onOrderReplace(const itch::order_replace &in)
+bool DatafeedServer::onOrderReplace(const itch::order_replace &in)
 {
     auto &order = get_order(in.get_int(itch::order_replace::ORIGINAL_ORDER_REFERENCE_NUMBER));
     order.onOrderReplace(in); // this will zero out what is in the book
@@ -238,44 +250,44 @@ bool datafeed_server::onOrderReplace(const itch::order_replace &in)
     remove_order(order);
     return true;
 }
-bool datafeed_server::onTrade(const itch::trade &in)
+bool DatafeedServer::onTrade(const itch::trade &in)
 {
     // notify book of trade
     std::string ticker = in.get_string(itch::trade::STOCK);
     auto qty = in.get_int(itch::trade::SHARES);
-    auto price = in.get_int(itch::trade::PRICE);
+    auto price = from_itch_price(in.get_int(itch::trade::PRICE));
     auto& book = get_book(ticker);
-    logger->debug("datafeed_server", "onTrade called for ticker " + ticker);
+    logger->debug("DatafeedServer", "onTrade called for ticker " + ticker);
     book.onTick(qty, price);
     // do we remove bids and asks depending on buy sell indicator? No. This trade did not affect the book
     return true;
 }
-bool datafeed_server::onCrossTrade(const itch::cross_trade &in) 
+bool DatafeedServer::onCrossTrade(const itch::cross_trade &in) 
 { 
-    logger->debug("datafeed_server", "onCrossTrade called ");
+    logger->debug("DatafeedServer", "onCrossTrade called ");
     return true; 
 }
-bool datafeed_server::onBrokenTrade(const itch::broken_trade &in)
+bool DatafeedServer::onBrokenTrade(const itch::broken_trade &in)
 {
     // important for statistics, but not for building book
     return true;
 }
-bool datafeed_server::onNoii(const itch::noii &in) { return true; }
-bool datafeed_server::onRpii(const itch::rpii &in) { return true; }
-bool datafeed_server::onDirectListingWithCapitalRaisePriceDiscovery(
+bool DatafeedServer::onNoii(const itch::noii &in) { return true; }
+bool DatafeedServer::onRpii(const itch::rpii &in) { return true; }
+bool DatafeedServer::onDirectListingWithCapitalRaisePriceDiscovery(
     const itch::direct_listing_with_capital_raise_price_discovery &in) { return true; }
 
-void datafeed_server::run()
+void DatafeedServer::run()
 {
     runStatus = run_status::RUNNING;
-    bar_save_thread = std::thread(&datafeed_server::save_bars, this);
+    bar_save_thread = std::thread(&DatafeedServer::save_bars, this);
     try {
         m_endpoint.listen(8100);
         listening = true;
         m_endpoint.start_accept();
         m_endpoint.run();
     } catch (std::exception e) {
-        logger->error("datafeed_server", std::string("Error listening on port: ") + e.what());
+        logger->error("DatafeedServer", std::string("Error listening on port: ") + e.what());
         if (m_endpoint.is_listening())
             m_endpoint.stop_listening();
         runStatus = run_status::STOPPED;
@@ -284,9 +296,10 @@ void datafeed_server::run()
     if (m_endpoint.is_listening())
         m_endpoint.stop_listening();
     runStatus = run_status::STOPPED;
+    logger->debug("DatafeedServer", "run thread successfully shut down");
 }
 
-void datafeed_server::shutdown()
+void DatafeedServer::shutdown()
 {
     try
     {
@@ -301,7 +314,7 @@ void datafeed_server::shutdown()
             m_endpoint.close(c.second.get_hdl(), websocketpp::close::status::going_away, "", ec);
             if (ec)
             {
-                logger->error("datafeed_server", "close of client connection failed with error message " + ec.message());
+                logger->error("DatafeedServer", "close of client connection failed with error message " + ec.message());
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -314,11 +327,11 @@ void datafeed_server::shutdown()
         if (bar_save_thread.joinable())
             bar_save_thread.join();
     } catch (const std::system_error& se) {
-        logger->error("datafeed_server", std::string("shutdown: ") + se.what());
+        logger->error("DatafeedServer", std::string("shutdown: ") + se.what());
     }
 }
 
-LatinexBook &datafeed_server::get_book(const std::string &symbol)
+LatinexBook &DatafeedServer::get_book(const std::string &symbol)
 {
     auto itr = order_books.find(symbol);
     if (itr == order_books.end()) {
@@ -328,7 +341,7 @@ LatinexBook &datafeed_server::get_book(const std::string &symbol)
     return (*itr).second;
 }
 
-ItchOrder &datafeed_server::get_order(uint64_t ref)
+ItchOrder &DatafeedServer::get_order(uint64_t ref)
 {
     auto itr = orders.find(ref);
     if (itr == orders.end())
@@ -336,12 +349,12 @@ ItchOrder &datafeed_server::get_order(uint64_t ref)
     return (*itr).second;
 }
 
-void datafeed_server::remove_order(const ItchOrder &in)
+void DatafeedServer::remove_order(const ItchOrder &in)
 {
     orders.erase(in.get_order_reference_number());
 }
 
-void datafeed_server::notify_risk_module_of_new_order(uint64_t order_db_key)
+void DatafeedServer::notify_risk_module_of_new_order(uint64_t order_db_key)
 {
     // TODO: Notify risk module of new order
     riskModule.new_order(order_db_key);
@@ -378,7 +391,7 @@ FIX8::TEX::TimeInForce get_fix_tif(const std::string &in)
     return FIX8::TEX::TimeInForce_GOOD_TILL_CANCEL;
 }
 
-void datafeed_server::send_order(uint64_t db_key)
+void DatafeedServer::send_order(uint64_t db_key)
 {
     // gather db info
     std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
@@ -407,27 +420,27 @@ void datafeed_server::send_order(uint64_t db_key)
     fix_client->send(&msg);
 }
 
-void datafeed_server::subscribe_to_order_updates(OrderListener* client, uint64_t orderId)
+void DatafeedServer::subscribe_to_order_updates(OrderListener* client, uint64_t orderId)
 {
     fix_client->add_order_listener(orderId, client);
 }
 
-void datafeed_server::unsubscribe_from_order_updates(OrderListener* client, uint64_t orderId)
+void DatafeedServer::unsubscribe_from_order_updates(OrderListener* client, uint64_t orderId)
 {
     fix_client->remove_order_listener(orderId, client);
 }
 
-void datafeed_server::subscribe_to_account_updates(AccountListener* client, uint64_t accountId)
+void DatafeedServer::subscribe_to_account_updates(AccountListener* client, uint64_t accountId)
 {
     fix_client->add_account_listener(accountId, client);
 }
 
-void datafeed_server::unsubscribe_from_account_updates(AccountListener* client, uint64_t accountId)
+void DatafeedServer::unsubscribe_from_account_updates(AccountListener* client, uint64_t accountId)
 {
     fix_client->remove_account_listener(accountId, client);
 }
 
-void datafeed_server::onAccountUpdate(uint64_t accountId)
+void DatafeedServer::onAccountUpdate(uint64_t accountId)
 {
     // notify any connected clients of the account change
     fix_client->update_account(accountId);

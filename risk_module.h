@@ -1,12 +1,12 @@
 #pragma once
 #include <cstdint>
 
-class datafeed_server;
+class DatafeedServer;
 
 class RiskModule
 {
     public:
-    RiskModule(datafeed_server* datafeedServer) : datafeedServer(datafeedServer) {}
+    RiskModule(DatafeedServer* datafeedServer) : datafeedServer(datafeedServer) {}
 
     /***
      * We should evaluate a new order coming in
@@ -15,5 +15,5 @@ class RiskModule
     void new_order(uint64_t db_key);
 
     private:
-    datafeed_server* datafeedServer;
+    DatafeedServer* datafeedServer;
 };

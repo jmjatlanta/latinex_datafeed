@@ -1,15 +1,19 @@
 #include <gtest/gtest.h>
-#include "../server.h"
-#include "../src/exchange_server.h"
+#include "datafeed_server.h"
+#include "date_util.h"
+#include "exchange_server.h"
 #include "../build/login.pb.h"
 #include "../build/stock.pb.h"
 #include "../build/lists.pb.h"
 #include "../datafeed_websocket_client.h"
+#include "../db/account.h"
+#include "../db/bar.h"
 #include "../db/inversionista.h"
 #include "../db/inversionista_identidad.h"
 #include "../db/order_history.h"
 #include "../db/order.h"
 #include "../db/portfolio_entry.h"
+#include "../db/valor.h"
 #include "../build/order.pb.h"
 #include <filesystem>
 
@@ -22,23 +26,24 @@ class TestUserCreator
     TestUserCreator()
     {
         conn = DbConnection::GetDbConnection();
+        delete_records();
         // create accounts
-        inv1.set_nombre("Test Test");
+        inv1.set_nombre("UnitTest Test");
         inv1.set_miembro_id(1);
         inv1.set_representante_id(1);
         inv1.set_inversionista_status_id(4); // open and funded
         inv1.save(conn);
-        inv2.set_nombre("Test2 Test2");
+        inv2.set_nombre("UnitTest2 Test2");
         inv2.set_miembro_id(1);
         inv2.set_representante_id(1);
         inv2.set_inversionista_status_id(4); // open and funded
         inv2.save(conn);
         ii1.set_inversionista_id(inv1.get_id());
-        ii1.set_username("Test");
+        ii1.set_username("UnitTest");
         ii1.set_password("Testasdf1234");
         ii1.save(conn);
         ii2.set_inversionista_id(inv2.get_id());
-        ii2.set_username("Test2");
+        ii2.set_username("UnitTest2");
         ii2.set_password("Testasdf1234");
         ii2.save(conn);
         acct1.set_desc("Cuenta Primeria");
@@ -54,38 +59,46 @@ class TestUserCreator
     }
     ~TestUserCreator()
     {
+        delete_records();
+    }
+    void delete_records()
+    {
         try
         {
-            // remove any orders that these accounts created
+            // remove any orders that UnitTest accounts created
             // portfolio_entry
             std::string sql = "DELETE FROM portfolio_entry where account_id in (" 
-                    + std::to_string(acct1.get_id()) + ", "
-                    + std::to_string(acct2.get_id()) + ")";
+                    "SELECT id FROM account WHERE inversionista_id in ("
+                    "SELECT id FROM inversionista WHERE nombre LIKE 'UnitTest%'))";
             std::shared_ptr<sql::Statement> stmt(conn->createStatement());
             stmt->executeUpdate(sql);
             // order_history
-            sql = "DELETE FROM order_history WHERE order_id in ( SELECT order_id from `order` where account_id in ("
-                    + std::to_string(acct1.get_id()) + ", " 
-                    + std::to_string(acct2.get_id()) + "))";
+            sql = "DELETE FROM order_history WHERE order_id in ("
+                    "SELECT order_id from `order` where account_id in ("
+                    "SELECT id FROM account WHERE inversionista_id in ("
+                    "SELECT id FROM inversionista WHERE nombre LIKE 'UnitTest%')))";
             stmt = std::shared_ptr<sql::Statement>(conn->createStatement());
             stmt->executeUpdate(sql);
             // order
             sql = "DELETE FROM `order` WHERE account_id in (" 
-                    + std::to_string(acct1.get_id()) + ", " 
-                    + std::to_string(acct2.get_id()) + ")";
+                    "SELECT id FROM account WHERE inversionista_id in ("
+                    "SELECT id FROM inversionista WHERE nombre LIKE 'UnitTest%'))";
             stmt = std::shared_ptr<sql::Statement>(conn->createStatement());
             stmt->executeUpdate(sql);
             // now remove the accounts themselves
-            acct2.remove(conn);
-            acct1.remove(conn);
-            ii2.remove(conn);
-            ii1.remove(conn);
-            inv2.remove(conn);
-            inv1.remove(conn);
+            sql = "DELETE FROM account WHERE inversionista_id in ( SELECT id from inversionista where nombre LIKE 'UnitTest%' )";
+            stmt = std::shared_ptr<sql::Statement>(conn->createStatement());
+            stmt->executeUpdate(sql);
+            sql = "DELETE FROM inversionista_identidad WHERE inversionista_id IN ( SELECT id FROM inversionista WHERE nombre LIKE 'UnitTest%')";
+            stmt = std::shared_ptr<sql::Statement>(conn->createStatement());
+            stmt->executeUpdate(sql);
+            sql = "DELETE FROM inversionista WHERE nombre LIKE 'UnitTest%'";
+            stmt = std::shared_ptr<sql::Statement>(conn->createStatement());
+            stmt->executeUpdate(sql);
         } 
         catch (const sql::SQLException& sqe)
         {
-            std::cout << "TestUserCreator::dtor: SQL Exception. Code: " << sqe.getErrorCode() << ": " << sqe.what() << "\n";
+            std::cout << "TestUserCreator::delete_records: SQL Exception. Code: " << sqe.getErrorCode() << ": " << sqe.what() << "\n";
         }
     }
     public:
@@ -134,11 +147,11 @@ TEST(ClientTests, ListRequestTests)
     ASSERT_TRUE(exchServer->is_listening());
 
     // the middleware
-    std::shared_ptr<datafeed_server> datafeedServer;
+    std::shared_ptr<DatafeedServer> datafeedServer;
     std::shared_ptr<std::thread> my_thread = nullptr;
     
-    datafeedServer = std::make_shared<datafeed_server>("../test/myfix_client.xml");
-    my_thread = std::make_shared<std::thread>(&datafeed_server::run, datafeedServer.get());
+    datafeedServer = std::make_shared<DatafeedServer>("../test/myfix_client.xml");
+    my_thread = std::make_shared<std::thread>(&DatafeedServer::run, datafeedServer.get());
     std::this_thread::sleep_for(std::chrono::seconds(1));
     ASSERT_TRUE(datafeedServer->is_connected());
     if (!datafeedServer->is_listening())
@@ -199,11 +212,11 @@ TEST(ClientTests, StockListTests)
     ASSERT_TRUE(exchServer->is_listening());
 
     // the middleware
-    std::shared_ptr<datafeed_server> datafeedServer;
+    std::shared_ptr<DatafeedServer> datafeedServer;
     std::shared_ptr<std::thread> my_thread = nullptr;
     
-    datafeedServer = std::make_shared<datafeed_server>("../test/myfix_client.xml");
-    my_thread = std::make_shared<std::thread>(&datafeed_server::run, datafeedServer.get());
+    datafeedServer = std::make_shared<DatafeedServer>("../test/myfix_client.xml");
+    my_thread = std::make_shared<std::thread>(&DatafeedServer::run, datafeedServer.get());
     std::this_thread::sleep_for(std::chrono::seconds(1));
     ASSERT_TRUE(datafeedServer->is_connected());
     if (!datafeedServer->is_listening())
@@ -274,11 +287,11 @@ TEST(ClientTests, DISABLED_ConnectDisconnectMiddle)
     //std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
     // the middleware
-    std::shared_ptr<datafeed_server> datafeedServer;
+    std::shared_ptr<DatafeedServer> datafeedServer;
     std::shared_ptr<std::thread> my_thread = nullptr;
     
-    datafeedServer = std::make_shared<datafeed_server>("../test/myfix_client.xml");
-    my_thread = std::make_shared<std::thread>(&datafeed_server::run, datafeedServer.get());
+    datafeedServer = std::make_shared<DatafeedServer>("../test/myfix_client.xml");
+    my_thread = std::make_shared<std::thread>(&DatafeedServer::run, datafeedServer.get());
     std::this_thread::sleep_for(std::chrono::seconds(1));
     ASSERT_TRUE(datafeedServer->is_connected());
 
@@ -315,21 +328,40 @@ TEST(ClientTests, DISABLED_ConnectDisconnectMiddle)
     std::this_thread::sleep_for(std::chrono::seconds(1));
 }
 
+bool is_today(const std::string& in)
+{
+    std::string today = time_to_iso_string(get_today_midnight());
+    return today == in;
+}
+
 TEST(ClientTests, PlaceOrder)
 {
     // clean up the FIX data
     std::filesystem::remove_all("run");
     TestUserCreator testUsers;
+    std::string where = "WHERE ticker = 'CANAL'";
+    std::shared_ptr<Valor> valor = Valor::select_one(where, testUsers.conn);
+    ASSERT_TRUE(valor != nullptr);
+
+    // remove the day's bar
+    std::string todayMidnight = time_to_iso_string(get_today_midnight());
+    where = std::string("WHERE bar_length_id = 7")
+            + " AND valor_id = " + std::to_string(valor->get_id()) 
+            + " AND `start` >= '" + todayMidnight 
+            + "'";
+    std::shared_ptr<Bar> bar = Bar::select_one(where, testUsers.conn);
+    if (bar != nullptr && is_today(bar->get_start()))
+        bar->remove(testUsers.conn);
 
     // the exchange server
     std::shared_ptr<ExchangeServer> exchServer = std::make_shared<ExchangeServer>("../test/myfix_server.xml");
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_TRUE(exchServer->is_listening());
     // the middleware
-    std::shared_ptr<datafeed_server> datafeedServer;
+    std::shared_ptr<DatafeedServer> datafeedServer;
     std::shared_ptr<std::thread> my_thread = nullptr;
-    datafeedServer = std::make_shared<datafeed_server>("../test/myfix_client.xml");
-    my_thread = std::make_shared<std::thread>(&datafeed_server::run, datafeedServer.get());
+    datafeedServer = std::make_shared<DatafeedServer>("../test/myfix_client.xml");
+    my_thread = std::make_shared<std::thread>(&DatafeedServer::run, datafeedServer.get());
     std::this_thread::sleep_for(std::chrono::seconds(1));
     ASSERT_TRUE(datafeedServer->is_connected());
     if (!datafeedServer->is_listening())
@@ -405,7 +437,7 @@ TEST(ClientTests, PlaceOrder)
         // make sure the accounts have the right amount of stocks
         std::string where = "WHERE account_id in (" + std::to_string(testUsers.acct1.get_id()) 
                 + ", " + std::to_string(testUsers.acct2.get_id()) + ")";
-        std::vector<std::shared_ptr<Portfolio_entry> >p1 = Portfolio_entry::select_multiple("WHERE 1=1", testUsers.conn);
+        std::vector<std::shared_ptr<Portfolio_entry> >p1 = Portfolio_entry::select_multiple(where, testUsers.conn);
         EXPECT_EQ(p1.size(), 2);
         if (p1.size() > 0) 
             EXPECT_EQ((int64_t)p1[0]->get_quantity(), 100);
@@ -427,14 +459,30 @@ TEST(ClientTests, PlaceOrder)
     exchServer = nullptr;
 }
 
-TEST(clientTests, newOrderSingle)
+TEST(ClientTests, newOrderSingle)
 {
+    // clean up the FIX data
+    std::filesystem::remove_all("run");
     TestUserCreator testUsers;
+    // get the stock we'll be working with
+    std::string where = "WHERE ticker = 'CANAL'";
+    std::shared_ptr<Valor> valor = Valor::select_one(where, testUsers.conn);
+    ASSERT_TRUE(valor != nullptr);
+
+    std::string todayMidnight = time_to_iso_string(get_today_midnight());
+    // remove the day's bar
+    where = std::string("WHERE bar_length_id = 7")
+            + " AND valor_id = " + std::to_string(valor->get_id()) 
+            + " AND `start` >= '" + todayMidnight 
+            + "'";
+    std::shared_ptr<Bar> bar = Bar::select_one(where, testUsers.conn);
+    if (bar != nullptr && is_today(bar->get_start()))
+        bar->remove(testUsers.conn);
 
     ExchangeServer exchServer("../test/myfix_server.xml");
 
-    datafeed_server datafeedServer("../test/myfix_client.xml");
-    std::thread my_thread(&datafeed_server::run, &datafeedServer);
+    DatafeedServer datafeedServer("../test/myfix_client.xml");
+    std::thread my_thread(&DatafeedServer::run, &datafeedServer);
 
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
@@ -471,9 +519,9 @@ TEST(clientTests, newOrderSingle)
 
     // datafeed book should have 1 entry
     // bid 100 CANAL at 2.55
-    LatinexBook& assaBook = datafeedServer.get_book("CANAL");
-    EXPECT_EQ(assaBook.get_best_bid_price(), to_price(2.55));
-    EXPECT_EQ(assaBook.get_best_bid_size(), 100);
+    LatinexBook& canalBook = datafeedServer.get_book("CANAL");
+    EXPECT_EQ(canalBook.get_best_bid_price(), to_price(2.55));
+    EXPECT_EQ(canalBook.get_best_bid_size(), 100);
 
     // client 2 sends an order that should cross
     ord.set_account_id(testUsers.acct2.get_id());
@@ -483,7 +531,17 @@ TEST(clientTests, newOrderSingle)
     client2->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
-    // the bar database should reflect the tick
+    // now get the latest bar
+    where = "WHERE bar_length_id = 7 AND valor_id = " + std::to_string(valor->get_id()) + " ORDER BY `start` DESC LIMIT 1";
+    bar = Bar::select_one(where, testUsers.conn);
+    ASSERT_TRUE(bar != nullptr);
+    // the bar should have the right date
+    ASSERT_EQ(bar->get_start(), time_to_iso_string(get_today_midnight()));
+    ASSERT_EQ(bar->get_open(), 2.55);
+    ASSERT_EQ(bar->get_high(), 2.55);
+    ASSERT_EQ(bar->get_low(), 2.55);
+    ASSERT_EQ(bar->get_close(), 2.55);
+    ASSERT_EQ(bar->get_volume(), 100);
 
     // shut down
     client1 = nullptr;

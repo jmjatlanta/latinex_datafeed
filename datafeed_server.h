@@ -29,12 +29,12 @@ class BarUpdate
 /***
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
-class datafeed_server : public SoupItchFeedClient, TickListener<Quantity,Price> {
+class DatafeedServer : public SoupItchFeedClient, TickListener<Quantity,Price> {
 
     public:
-    datafeed_server(const std::string& client_xml_file);
+    DatafeedServer(const std::string& client_xml_file);
 
-    ~datafeed_server();
+    ~DatafeedServer();
 
     bool is_listening() { return listening; }
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "server.h"
+#include "datafeed_server.h"
 #include "db/order.h"
 #include "order_listener.h"
 #include "account_listener.h"
@@ -27,7 +27,7 @@ class client_connection
 
     public:
 
-    client_connection(websocketpp::connection_hdl hdl, server* srv, datafeed_server* datafeedServer) :
+    client_connection(websocketpp::connection_hdl hdl, server* srv, DatafeedServer* datafeedServer) :
             m_hdl(hdl), m_status("Connecting"), srv(srv), datafeedServer(datafeedServer), 
             logger(latinex::Logger::getInstance()) {}
 
@@ -90,7 +90,7 @@ class client_connection
     bool logged_in = false;
     bool is_admin = false;
     uint64_t user_id = 0;
-    datafeed_server* datafeedServer = nullptr;
+    DatafeedServer* datafeedServer = nullptr;
     server* srv;
     latinex::Logger* logger = nullptr;
     std::map<std::string, uint64_t> ticker_id_cache;

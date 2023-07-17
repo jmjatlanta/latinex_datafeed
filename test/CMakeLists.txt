@@ -25,11 +25,12 @@ file(GLOB src
     local_book_tests.cpp
     client_tests.cpp
     ../datafeed_websocket_client.cpp
-    ../server.cpp
+    ../datafeed_server.cpp
     ../client_connection.cpp
     ../risk_module.cpp
     ../fix_client.cpp
     ../fix_session_client.cpp
+    ../date_util.cpp
     ${LATINEX_EXCHANGE_DIR}/src/latinex_config.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_client.cpp
     ${LATINEX_EXCHANGE_DIR}/src/exchange_server.cpp
@@ -71,6 +72,7 @@ target_include_directories( test_datafeed PRIVATE
     ../../websocketpp    
     ${CMAKE_CURRENT_BINARY_DIR}/..     # protobuf generated headers
     ../db
+    ../
 )
 
 target_link_libraries( test_datafeed
