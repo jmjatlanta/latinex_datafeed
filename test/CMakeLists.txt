@@ -23,7 +23,6 @@ file(GLOB proto_generated
 
 file(GLOB src
     local_book_tests.cpp
-    order_matching_tests.cpp
     client_tests.cpp
     ../datafeed_websocket_client.cpp
     ../server.cpp

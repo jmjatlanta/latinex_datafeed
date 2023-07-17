@@ -34,7 +34,7 @@ using websocketpp::lib::placeholders::_2;
  * Allow for websocket front ends and ZMQ/ITCH back-end feed
  */
 datafeed_server::datafeed_server(const std::string &client_xml_file) 
-        : SoupItchFeedClient("tcp://127.0.0.1:12001"), 
+        : SoupItchFeedClient("127.0.0.1:12001"), 
         logger(latinex::Logger::getInstance())
 {
     fix_client = std::make_shared<FixClient>(client_xml_file, "DLD1");

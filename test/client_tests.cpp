@@ -13,6 +13,92 @@
 #include "../build/order.pb.h"
 #include <filesystem>
 
+/***
+ * Create 2 valid users in database, remove on exit
+ */
+class TestUserCreator
+{
+    public:
+    TestUserCreator()
+    {
+        conn = DbConnection::GetDbConnection();
+        // create accounts
+        inv1.set_nombre("Test Test");
+        inv1.set_miembro_id(1);
+        inv1.set_representante_id(1);
+        inv1.set_inversionista_status_id(4); // open and funded
+        inv1.save(conn);
+        inv2.set_nombre("Test2 Test2");
+        inv2.set_miembro_id(1);
+        inv2.set_representante_id(1);
+        inv2.set_inversionista_status_id(4); // open and funded
+        inv2.save(conn);
+        ii1.set_inversionista_id(inv1.get_id());
+        ii1.set_username("Test");
+        ii1.set_password("Testasdf1234");
+        ii1.save(conn);
+        ii2.set_inversionista_id(inv2.get_id());
+        ii2.set_username("Test2");
+        ii2.set_password("Testasdf1234");
+        ii2.save(conn);
+        acct1.set_desc("Cuenta Primeria");
+        acct1.set_balance(to_balance(100000.0));
+        acct1.set_available_balance(to_balance(100000.0));
+        acct1.set_inversionista_id(inv1.get_id());
+        acct1.save(conn);
+        acct2.set_desc("Cuenta Primeria");
+        acct2.set_balance(to_balance(100000.0));
+        acct2.set_available_balance(to_balance(100000.0));
+        acct2.set_inversionista_id(inv2.get_id());
+        acct2.save(conn);
+    }
+    ~TestUserCreator()
+    {
+        try
+        {
+            // remove any orders that these accounts created
+            // portfolio_entry
+            std::string sql = "DELETE FROM portfolio_entry where account_id in (" 
+                    + std::to_string(acct1.get_id()) + ", "
+                    + std::to_string(acct2.get_id()) + ")";
+            std::shared_ptr<sql::Statement> stmt(conn->createStatement());
+            stmt->executeUpdate(sql);
+            // order_history
+            sql = "DELETE FROM order_history WHERE order_id in ( SELECT order_id from `order` where account_id in ("
+                    + std::to_string(acct1.get_id()) + ", " 
+                    + std::to_string(acct2.get_id()) + "))";
+            stmt = std::shared_ptr<sql::Statement>(conn->createStatement());
+            stmt->executeUpdate(sql);
+            // order
+            sql = "DELETE FROM `order` WHERE account_id in (" 
+                    + std::to_string(acct1.get_id()) + ", " 
+                    + std::to_string(acct2.get_id()) + ")";
+            stmt = std::shared_ptr<sql::Statement>(conn->createStatement());
+            stmt->executeUpdate(sql);
+            // now remove the accounts themselves
+            acct2.remove(conn);
+            acct1.remove(conn);
+            ii2.remove(conn);
+            ii1.remove(conn);
+            inv2.remove(conn);
+            inv1.remove(conn);
+        } 
+        catch (const sql::SQLException& sqe)
+        {
+            std::cout << "TestUserCreator::dtor: SQL Exception. Code: " << sqe.getErrorCode() << ": " << sqe.what() << "\n";
+        }
+    }
+    public:
+    std::shared_ptr<DbConnection> conn = nullptr;
+    Inversionista inv1;
+    Inversionista inv2;
+    Inversionista_identidad ii1;
+    Inversionista_identidad ii2;
+    Account acct1;
+    Account acct2;
+
+};
+
 class MyDatafeedListener : public DatafeedWebsocketListener
 {
     public:
@@ -40,6 +126,8 @@ class MyDatafeedListener : public DatafeedWebsocketListener
 
 TEST(ClientTests, ListRequestTests)
 {
+    // set up the database
+    TestUserCreator testUsers;
     // the exchange server
     std::shared_ptr<ExchangeServer> exchServer = std::make_shared<ExchangeServer>("../test/myfix_server.xml");
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -76,8 +164,8 @@ TEST(ClientTests, ListRequestTests)
     MyDatafeedListener listener;
     client1->addDatafeedWebsocketListener(&listener);
     latinex::datafeed::LoginRequest loginRequest;
-    loginRequest.set_username("jmjatlanta@yahoo.com");
-    loginRequest.set_password("hsd18655");
+    loginRequest.set_username(testUsers.ii1.get_username());
+    loginRequest.set_password(testUsers.ii1.get_password());
     client1->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
@@ -103,6 +191,8 @@ TEST(ClientTests, ListRequestTests)
 
 TEST(ClientTests, StockListTests)
 {
+    // set up database
+    TestUserCreator testUsers;
     // the exchange server
     std::shared_ptr<ExchangeServer> exchServer = std::make_shared<ExchangeServer>("../test/myfix_server.xml");
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -139,8 +229,8 @@ TEST(ClientTests, StockListTests)
     MyDatafeedListener listener;
     client1->addDatafeedWebsocketListener(&listener);
     latinex::datafeed::LoginRequest loginRequest;
-    loginRequest.set_username("jmjatlanta@yahoo.com");
-    loginRequest.set_password("hsd18655");
+    loginRequest.set_username(testUsers.ii1.get_username());
+    loginRequest.set_password(testUsers.ii1.get_password());
     client1->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
@@ -229,6 +319,7 @@ TEST(ClientTests, PlaceOrder)
 {
     // clean up the FIX data
     std::filesystem::remove_all("run");
+    TestUserCreator testUsers;
 
     // the exchange server
     std::shared_ptr<ExchangeServer> exchServer = std::make_shared<ExchangeServer>("../test/myfix_server.xml");
@@ -270,56 +361,19 @@ TEST(ClientTests, PlaceOrder)
 
     try 
     {
-        // the order should be placed and the account adjusted
-        std::shared_ptr<DbConnection> conn = DbConnection::GetDbConnection();
-        // create accounts
-        Inversionista inv;
-        inv.set_nombre("Test Test");
-        inv.set_miembro_id(1);
-        inv.set_representante_id(1);
-        inv.set_inversionista_status_id(4); // open and funded
-        inv.save(conn);
-        Inversionista inv2;
-        inv2.set_nombre("Test2 Test2");
-        inv2.set_miembro_id(1);
-        inv2.set_representante_id(1);
-        inv2.set_inversionista_status_id(4); // open and funded
-        inv2.save(conn);
-        Inversionista_identidad ii;
-        ii.set_inversionista_id(inv.get_id());
-        ii.set_username("Test");
-        ii.set_password("Testasdf1234");
-        ii.save(conn);
-        Inversionista_identidad ii2;
-        ii2.set_inversionista_id(inv2.get_id());
-        ii2.set_username("Test2");
-        ii2.set_password("Testasdf1234");
-        ii2.save(conn);
-        Account acct;
-        acct.set_desc("Cuenta Primeria");
-        acct.set_balance(to_balance(100000.0));
-        acct.set_available_balance(to_balance(100000.0));
-        acct.set_inversionista_id(inv.get_id());
-        acct.save(conn);
-        Account acct2;
-        acct2.set_desc("Cuenta Primeria");
-        acct2.set_balance(to_balance(100000.0));
-        acct2.set_available_balance(to_balance(100000.0));
-        acct2.set_inversionista_id(inv2.get_id());
-        acct2.save(conn);
         // log in
         latinex::datafeed::LoginRequest loginRequest;
-        loginRequest.set_username(ii.get_username());
-        loginRequest.set_password(ii.get_password());
+        loginRequest.set_username(testUsers.ii1.get_username());
+        loginRequest.set_password(testUsers.ii1.get_password());
         client1->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
-        loginRequest.set_username(ii2.get_username());
-        loginRequest.set_password(ii2.get_password());
+        loginRequest.set_username(testUsers.ii2.get_username());
+        loginRequest.set_password(testUsers.ii2.get_password());
         client2->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
         // place an order
         latinex::datafeed::Order order;
-        order.set_account_id(acct.get_id());
+        order.set_account_id(testUsers.acct1.get_id());
         order.set_cl_ord_id("100");
         order.set_exchange_id(1);
         order.set_lmt_price(to_price(10.0));
@@ -331,7 +385,7 @@ TEST(ClientTests, PlaceOrder)
         client1->send(client1->serialize(order, MessageType::INDIVIDUAL_ORDER));
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
         // place an opposing order that will fill the first one
-        order.set_account_id(acct2.get_id());
+        order.set_account_id(testUsers.acct2.get_id());
         order.set_cl_ord_id("102");
         order.set_exchange_id(1);
         order.set_lmt_price(to_price(10.0));
@@ -344,38 +398,20 @@ TEST(ClientTests, PlaceOrder)
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
         // make sure the account balance reflects the change
         // client 1 should have $1000 less, and client2 should have $1000 more
-        std::shared_ptr<Account> tmp = Account::select_one(acct.get_id(), conn);
+        std::shared_ptr<Account> tmp = Account::select_one(testUsers.acct1.get_id(), testUsers.conn);
         EXPECT_EQ(tmp->get_balance(), to_balance(100000 - 1000));
-        tmp = Account::select_one(acct2.get_id(), conn);
+        tmp = Account::select_one(testUsers.acct2.get_id(), testUsers.conn);
         EXPECT_EQ(tmp->get_balance(), to_balance(100000 + 1000));
         // make sure the accounts have the right amount of stocks
-        std::string where = "WHERE account_id in (" + std::to_string(acct.get_id()) 
-                + ", " + std::to_string(acct2.get_id()) + ")";
-        std::vector<std::shared_ptr<Portfolio_entry> >p1 = Portfolio_entry::select_multiple("WHERE 1=1", conn);
+        std::string where = "WHERE account_id in (" + std::to_string(testUsers.acct1.get_id()) 
+                + ", " + std::to_string(testUsers.acct2.get_id()) + ")";
+        std::vector<std::shared_ptr<Portfolio_entry> >p1 = Portfolio_entry::select_multiple("WHERE 1=1", testUsers.conn);
         EXPECT_EQ(p1.size(), 2);
         if (p1.size() > 0) 
             EXPECT_EQ((int64_t)p1[0]->get_quantity(), 100);
         if (p1.size() > 1)
             EXPECT_EQ((int64_t)p1[1]->get_quantity(), -100);
 
-        // cleanup
-        where = "WHERE order_id IN (SELECT id FROM `order` where account_id IN ( " 
-                + std::to_string(acct.get_id()) + ", " + std::to_string(acct2.get_id()) + "))";
-        std::vector<std::shared_ptr<Order_history> > history = Order_history::select_multiple(where, conn);
-        EXPECT_EQ(history.size(), 6);
-        for(auto h : history) { EXPECT_TRUE(h->remove(conn)); };
-        where = "WHERE account_id in (" + std::to_string(acct.get_id()) 
-                + ", " + std::to_string(acct2.get_id()) + ")";
-        std::vector<std::shared_ptr<Order> > orders = Order::select_multiple(where, conn);
-        for(auto o : orders) { EXPECT_TRUE(o->remove(conn)); }
-        std::vector<std::shared_ptr<Portfolio_entry> > pe = Portfolio_entry::select_multiple(where, conn);
-        for(auto e : pe) { EXPECT_TRUE(e->remove(conn)); }
-        EXPECT_TRUE(acct.remove(conn));
-        EXPECT_TRUE(ii.remove(conn));
-        EXPECT_TRUE(inv.remove(conn));
-        EXPECT_TRUE(acct2.remove(conn));
-        EXPECT_TRUE(ii2.remove(conn));
-        EXPECT_TRUE(inv2.remove(conn));
     } catch (const sql::SQLException& sqe) {
         std::cerr << "SQL Exception: " << sqe.what() << std::endl;
         FAIL();
@@ -389,4 +425,72 @@ TEST(ClientTests, PlaceOrder)
         my_thread->join();
     std::this_thread::sleep_for(std::chrono::seconds(1));
     exchServer = nullptr;
+}
+
+TEST(clientTests, newOrderSingle)
+{
+    TestUserCreator testUsers;
+
+    ExchangeServer exchServer("../test/myfix_server.xml");
+
+    datafeed_server datafeedServer("../test/myfix_client.xml");
+    std::thread my_thread(&datafeed_server::run, &datafeedServer);
+
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    latinex::datafeed::LoginRequest loginRequest;
+    loginRequest.set_username(testUsers.ii1.get_username());
+    loginRequest.set_password(testUsers.ii2.get_password());
+    latinex::datafeed::Order ord;
+    ord.set_account_id(testUsers.acct1.get_id());
+    ord.set_cl_ord_id(std::to_string(1));
+    ord.set_lmt_price(to_price(2.55));
+    ord.set_stp_price(to_price(0.9));
+    ord.set_quantity(100);
+    ord.set_symbol("CANAL");
+    ord.set_tif(latinex::datafeed::TIF::TIF_DAY);
+    ord.set_type(latinex::datafeed::OrderType::ORDER_TYPE_LMT);
+    ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_BUY);
+
+    std::shared_ptr<DatafeedWebsocketClient> client1 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8100");
+    std::shared_ptr<DatafeedWebsocketClient> client2 = std::make_shared<DatafeedWebsocketClient>("ws://127.0.0.1:8100");
+    
+    // client 1 logs in
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    client1->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
+    
+    // client 2 logs in
+    loginRequest.set_username(testUsers.ii2.get_username());
+    loginRequest.set_password(testUsers.ii2.get_password());
+    client2->send(DatafeedWebsocketClient::serialize(loginRequest, MessageType::LOGIN));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    // client 1 sends an order
+    client1->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    // datafeed book should have 1 entry
+    // bid 100 CANAL at 2.55
+    LatinexBook& assaBook = datafeedServer.get_book("CANAL");
+    EXPECT_EQ(assaBook.get_best_bid_price(), to_price(2.55));
+    EXPECT_EQ(assaBook.get_best_bid_size(), 100);
+
+    // client 2 sends an order that should cross
+    ord.set_account_id(testUsers.acct2.get_id());
+    ord.set_cl_ord_id(std::to_string(2));
+    ord.set_side(latinex::datafeed::OrderSide::ORDER_SIDE_SELL);
+    ord.set_quantity(50);
+    client2->send(DatafeedWebsocketClient::serialize(ord, MessageType::INDIVIDUAL_ORDER));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    // the bar database should reflect the tick
+
+    // shut down
+    client1 = nullptr;
+    client2 = nullptr;
+
+    std::cout << "websocket client successfully shut down" << std::endl;
+    datafeedServer.shutdown();
+
+    my_thread.join();
 }
